@@ -2,7 +2,10 @@ using BL_E_Order_Auto.Client.Pages;
 using BL_E_Order_Auto.Components;
 using BL_E_Order_Auto.Data;
 using BL_E_Order_Auto.Security;
+using BL_E_Order_Auto.Services;
+using BL_E_Order_Auto.Shared.Interfaces;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
@@ -17,14 +20,24 @@ builder.Services.AddRazorComponents()
         options.SerializeAllClaims = true;
     });
 
-// 1. Database Context Configuration (SQL Server)
+// Database Context Configuration (SQL Server)
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// 2. Custom Security Services Dependency Injection
+// Custom Security Services Dependency Injection
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
 
-// 3. Custom Authentication and Cookie Configuration
+// Register HttpContextAccessor to allow access to HttpContext inside services
+builder.Services.AddHttpContextAccessor();
+
+// Register the ServerAuthService under the shared IAuthService contract
+builder.Services.AddScoped<IAuthService, ServerAuthService>();
+
+// Replace or enrich the baseline Blazor authentication registration:
+builder.Services.AddScoped<AuthenticationStateProvider, PersistingServerAuthenticationStateProvider>();
+
+
+// Custom Authentication and Cookie Configuration
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = "CustomAuthType";
@@ -55,14 +68,14 @@ builder.Services.AddAuthentication(options =>
         };
     });
 
-// 4. Critical Blazor Auto State Serialization Service
+// Critical Blazor Auto State Serialization Service
 builder.Services.AddCascadingAuthenticationState();
 
-// 5. Core Framework Services
+// Core Framework Services
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
 
-// 6. OpenAPI Generation (Required for Scalar in .NET 9+)
+// OpenAPI Generation (Required for Scalar in .NET 9+)
 builder.Services.AddOpenApi();
 
 var app = builder.Build();

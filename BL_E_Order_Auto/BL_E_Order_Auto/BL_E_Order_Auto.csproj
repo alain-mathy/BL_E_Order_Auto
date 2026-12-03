@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\BL_E_Order_Auto.Shared\BL_E_Order_Auto.Shared.csproj" />
     <ProjectReference Include="..\BL_E_Order_Auto.Client\BL_E_Order_Auto.Client.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />

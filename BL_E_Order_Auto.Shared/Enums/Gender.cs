@@ -1,4 +1,8 @@
-﻿namespace BL_E_Order_Auto.Entities
+﻿using System;
+using System.Collections.Generic;
+using System.Text;
+
+namespace BL_E_Order_Auto.Shared.Enums
 {
     /// <summary>
     /// Represents the gender of a user.
@@ -10,5 +14,4 @@
         Female = 2,
         Other = 3
     }
-
 }

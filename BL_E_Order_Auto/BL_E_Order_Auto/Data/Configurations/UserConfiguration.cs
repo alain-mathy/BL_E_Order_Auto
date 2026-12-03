@@ -1,5 +1,6 @@
 ﻿using BL_E_Order_Auto.Entities;
 using BL_E_Order_Auto.Security;
+using BL_E_Order_Auto.Shared.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using System.Security.Cryptography;

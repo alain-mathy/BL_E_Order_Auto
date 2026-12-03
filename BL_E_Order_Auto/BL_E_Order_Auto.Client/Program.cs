@@ -1,5 +1,21 @@
+using BL_E_Order_Auto.Client.Security;
+using BL_E_Order_Auto.Client.Services;
+using BL_E_Order_Auto.Shared.Interfaces;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 
 var builder = WebAssemblyHostBuilder.CreateDefault(args);
+
+// 1. Core Framework Authorization Services
+builder.Services.AddAuthorizationCore();
+
+// 2. Register the Client Authentication State Provider to intercept server shared states
+builder.Services.AddScoped<AuthenticationStateProvider, PersistentClientAuthenticationStateProvider>();
+
+// 3. Register the HttpClient pointing to the current host domain base address
+builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
+
+// 4. Register the ClientAuthService under the shared IAuthService contract
+builder.Services.AddScoped<IAuthService, ClientAuthService>();
 
 await builder.Build().RunAsync();

@@ -1,4 +1,6 @@
-﻿namespace BL_E_Order_Auto.Entities
+﻿using BL_E_Order_Auto.Shared.Enums;
+
+namespace BL_E_Order_Auto.Entities
 {
     /// <summary>
     /// Represents a user account within the system.
