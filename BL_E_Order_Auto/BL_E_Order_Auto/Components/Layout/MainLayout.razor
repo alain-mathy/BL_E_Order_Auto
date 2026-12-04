@@ -1,4 +1,5 @@
-﻿@inherits LayoutComponentBase
+﻿@using BL_E_Order_Auto.Client.Pages.Auth
+@inherits LayoutComponentBase
 
 <div class="page">
     <div class="sidebar">
@@ -6,8 +7,8 @@
     </div>
 
     <main>
-        <div class="top-row px-4">
-            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+         <div class="top-row px-4 d-flex justify-content-end align-items-center">
+            <AuthDisplay />
         </div>
 
         <article class="content px-4">

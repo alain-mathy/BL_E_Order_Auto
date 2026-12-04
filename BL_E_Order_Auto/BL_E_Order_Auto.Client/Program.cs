@@ -10,12 +10,15 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.Services.AddAuthorizationCore();
 
 // 2. Register the Client Authentication State Provider to intercept server shared states
+builder.Services.AddCascadingAuthenticationState();
+
+// 3. Register the Client Authentication State Provider to intercept server shared states
 builder.Services.AddScoped<AuthenticationStateProvider, PersistentClientAuthenticationStateProvider>();
 
-// 3. Register the HttpClient pointing to the current host domain base address
+// 4. Register the HttpClient pointing to the current host domain base address
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) });
 
-// 4. Register the ClientAuthService under the shared IAuthService contract
+// 5. Register the ClientAuthService under the shared IAuthService contract
 builder.Services.AddScoped<IAuthService, ClientAuthService>();
 
 await builder.Build().RunAsync();

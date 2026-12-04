@@ -45,16 +45,22 @@ namespace BL_E_Order_Auto.Services
                 return false;
             }
 
-            var claims = new List<Claim>
+            var displayName = !string.IsNullOrWhiteSpace(user.FirstName) && !string.IsNullOrWhiteSpace(user.LastName)
+                ? $"{user.FirstName} {user.LastName}"
+                : user.Email;
+
+                        var claims = new List<Claim>
             {
                 new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+                new(ClaimTypes.Name, displayName),
                 new(ClaimTypes.Email, user.Email),
                 new(ClaimTypes.GivenName, user.FirstName),
                 new(ClaimTypes.Surname, user.LastName),
                 new(ClaimTypes.Role, user.Role.Name)
             };
 
-            var claimsIdentity = new ClaimsIdentity(claims, "CustomAuthType");
+            var claimsIdentity = new ClaimsIdentity(claims, "CustomAuthType", ClaimTypes.Name, ClaimTypes.Role);
+
             var authProperties = new AuthenticationProperties
             {
                 IsPersistent = true,

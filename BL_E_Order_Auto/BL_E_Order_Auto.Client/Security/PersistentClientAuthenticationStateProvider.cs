@@ -37,18 +37,23 @@ namespace BL_E_Order_Auto.Client.Security
                 return;
             }
 
-            var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, userId),
-            new(ClaimTypes.Email, email)
-        };
+            var displayName = !string.IsNullOrEmpty(firstName) && !string.IsNullOrEmpty(lastName)
+                ? $"{firstName} {lastName}"
+                : email;
+
+                        var claims = new List<Claim>
+            {
+                new(ClaimTypes.NameIdentifier, userId),
+                new(ClaimTypes.Name, displayName),
+                new(ClaimTypes.Email, email)
+            };
 
             if (!string.IsNullOrEmpty(firstName)) claims.Add(new Claim(ClaimTypes.GivenName, firstName));
             if (!string.IsNullOrEmpty(lastName)) claims.Add(new Claim(ClaimTypes.Surname, lastName));
             if (!string.IsNullOrEmpty(role)) claims.Add(new Claim(ClaimTypes.Role, role));
 
-            // Use the matching authentication type scheme string to mark the identity as authenticated
-            var identity = new ClaimsIdentity(claims, "CustomAuthType");
+            // Explicitly specify ClaimTypes.Name and ClaimTypes.Role for Identity.Name and IsInRole()
+            var identity = new ClaimsIdentity(claims, "CustomAuthType", ClaimTypes.Name, ClaimTypes.Role);
             var principal = new ClaimsPrincipal(identity);
 
             _authenticationStateTask = Task.FromResult(new AuthenticationState(principal));

@@ -110,16 +110,15 @@
 
         try
         {
-            bool success = await ClientAuthService.LoginAsync(_loginModel);
+            // Perform the HTTP POST directly from the browser so the browser handles the Set-Cookie header
+            bool success = await JS.InvokeAsync<bool>("authHelper.login", "/api/auth/login", _loginModel);
 
             if (success)
             {
-                // forceLoad: true reloads the page so the authentication state provider
-                // reads the newly created HTTP-only cookie from the server
                 string targetUrl = !string.IsNullOrWhiteSpace(ReturnUrl) && ReturnUrl.StartsWith("/")
                     ? ReturnUrl
                     : "/";
-                    
+
                 Navigation.NavigateTo(targetUrl, forceLoad: true);
             }
             else
@@ -136,4 +135,5 @@
             _isSubmitting = false;
         }
     }
+
 }

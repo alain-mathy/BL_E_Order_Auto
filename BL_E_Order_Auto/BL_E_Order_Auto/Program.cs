@@ -20,6 +20,9 @@ builder.Services.AddRazorComponents()
         options.SerializeAllClaims = true;
     });
 
+// Critical Blazor Auto State Serialization Service
+builder.Services.AddCascadingAuthenticationState();
+
 // Database Context Configuration (SQL Server)
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
