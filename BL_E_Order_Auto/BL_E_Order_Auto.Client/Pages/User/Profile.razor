@@ -1,0 +1,307 @@
+﻿@page "/profile"
+
+@attribute [Authorize(Roles = "Customer")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>My Profile - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+
+            @if (_isLoading)
+            {
+                <div class="text-center my-5 py-5">
+                    <div class="spinner-border text-primary" role="status">
+                        <span class="visually-hidden">Loading profile...</span>
+                    </div>
+                    <p class="text-muted mt-3">Loading your profile...</p>
+                </div>
+            }
+            else if (_userProfile == null)
+            {
+                <div class="alert alert-danger" role="alert">
+                    Unable to load your profile. Please sign in again.
+                </div>
+            }
+            else
+            {
+                <!-- Header -->
+                <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+                    <div>
+                        <h2 class="fw-bold text-primary mb-1">My Profile</h2>
+                        <p class="text-muted small mb-0">Manage your personal information and address</p>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="/change-password" class="btn btn-outline-primary btn-sm fw-semibold">
+                            Change Password
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Alerts -->
+                @if (!string.IsNullOrEmpty(_successMessage))
+                {
+                    <div class="alert alert-success alert-dismissible fade show mb-4" role="alert">
+                        <span>@_successMessage</span>
+                        <button type="button" class="btn-close" @onclick="() => _successMessage = null" aria-label="Close"></button>
+                    </div>
+                }
+
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <div class="alert alert-danger alert-dismissible fade show mb-4" role="alert">
+                        <span>@_errorMessage</span>
+                        <button type="button" class="btn-close" @onclick="() => _errorMessage = null" aria-label="Close"></button>
+                    </div>
+                }
+
+                <!-- Profile Form Card -->
+                <div class="card shadow border-0 rounded-3 mb-4">
+                    <div class="card-body p-4 p-md-5">
+                        <EditForm Model="_updateModel" OnValidSubmit="HandleUpdateProfileAsync" FormName="UpdateProfileForm">
+                            <DataAnnotationsValidator />
+
+                            <h5 class="fw-bold mb-3 pb-2 border-bottom">Personal Information</h5>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label for="firstName" class="form-label fw-semibold">First Name</label>
+                                    <InputText id="firstName" class="form-control" @bind-Value="_updateModel.FirstName" />
+                                    <ValidationMessage For="() => _updateModel.FirstName" class="text-danger small mt-1" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="lastName" class="form-label fw-semibold">Last Name</label>
+                                    <InputText id="lastName" class="form-control" @bind-Value="_updateModel.LastName" />
+                                    <ValidationMessage For="() => _updateModel.LastName" class="text-danger small mt-1" />
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-6">
+                                    <label for="email" class="form-label fw-semibold">Email Address</label>
+                                    <InputText id="email" type="email" class="form-control" @bind-Value="_updateModel.Email" />
+                                    <ValidationMessage For="() => _updateModel.Email" class="text-danger small mt-1" />
+                                </div>
+                                <div class="col-md-6">
+                                    <label for="dateOfBirth" class="form-label fw-semibold">Date of Birth</label>
+                                    <InputDate id="dateOfBirth" class="form-control" @bind-Value="_updateModel.DateOfBirth" />
+                                    <ValidationMessage For="() => _updateModel.DateOfBirth" class="text-danger small mt-1" />
+                                </div>
+                            </div>
+
+                            <h5 class="fw-bold mb-3 pb-2 border-bottom">Address</h5>
+
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-9">
+                                    <label for="street" class="form-label fw-semibold">Street</label>
+                                    <InputText id="street" class="form-control" @bind-Value="_updateModel.Street" />
+                                    <ValidationMessage For="() => _updateModel.Street" class="text-danger small mt-1" />
+                                </div>
+                                <div class="col-md-3">
+                                    <label for="houseNumber" class="form-label fw-semibold">Number</label>
+                                    <InputText id="houseNumber" class="form-control" @bind-Value="_updateModel.HouseNumber" />
+                                    <ValidationMessage For="() => _updateModel.HouseNumber" class="text-danger small mt-1" />
+                                </div>
+                            </div>
+
+                            <div class="row g-3 mb-4">
+                                <div class="col-md-4">
+                                    <label for="postalCode" class="form-label fw-semibold">Postal Code</label>
+                                    <InputText id="postalCode" class="form-control" @bind-Value="_updateModel.PostalCode" />
+                                    <ValidationMessage For="() => _updateModel.PostalCode" class="text-danger small mt-1" />
+                                </div>
+                                <div class="col-md-8">
+                                    <label for="city" class="form-label fw-semibold">City</label>
+                                    <InputText id="city" class="form-control" @bind-Value="_updateModel.City" />
+                                    <ValidationMessage For="() => _updateModel.City" class="text-danger small mt-1" />
+                                </div>
+                            </div>
+
+                            <!-- Actions -->
+                            <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 pt-3 border-top">
+                                <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => _showDeleteConfirmation = true">
+                                    Delete Account
+                                </button>
+
+                                <button type="submit" class="btn btn-primary px-4 fw-bold" disabled="@_isSaving">
+                                    @if (_isSaving)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        <span>Saving...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Save Changes</span>
+                                    }
+                                </button>
+                            </div>
+                        </EditForm>
+
+                        @if (_showDeleteConfirmation)
+                        {
+                            <div class="alert alert-warning mt-4 mb-0" role="alert">
+                                <p class="fw-semibold mb-2">Are you sure you want to delete your account?</p>
+                                <div class="d-flex gap-2">
+                                    <button type="button" class="btn btn-danger btn-sm" @onclick="HandleDeleteAccountAsync" disabled="@_isDeleting">
+                                        @(_isDeleting ? "Deleting..." : "Confirm Delete")
+                                    </button>
+                                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showDeleteConfirmation = false" disabled="@_isDeleting">
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+        </div>
+    </div>
+</div>
+
+@code {
+    private UserDto? _userProfile;
+    private UpdateUserDto _updateModel = new();
+    private bool _isLoading = true;
+    private bool _isSaving;
+    private bool _isDeleting;
+    private bool _showDeleteConfirmation;
+    private string? _successMessage;
+    private string? _errorMessage;
+    private List<ToastItem> toasts = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadProfileAsync();
+    }
+
+    private async Task LoadProfileAsync()
+    {
+        _isLoading = true;
+        _errorMessage = null;
+
+        try
+        {
+            _userProfile = await ClientUserService.GetCurrentProfileAsync();
+
+            if (_userProfile != null)
+            {
+                _updateModel = new UpdateUserDto
+                {
+                    FirstName = _userProfile.FirstName,
+                    LastName = _userProfile.LastName,
+                    Email = _userProfile.Email,
+                    DateOfBirth = _userProfile.DateOfBirth,
+                    Street = _userProfile.Street,
+                    HouseNumber = _userProfile.HouseNumber,
+                    PostalCode = _userProfile.PostalCode,
+                    City = _userProfile.City
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"Failed to load profile: {ex.Message}";
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task HandleUpdateProfileAsync()
+    {
+        if (_userProfile == null)
+            return;
+
+        _isSaving = true;
+        _successMessage = null;
+        _errorMessage = null;
+
+        try
+        {
+            // Perform HTTP PUT from the browser so the server can refresh the HTTP-only cookie
+            bool updated = await JS.InvokeAsync<bool>(
+                "authHelper.updateProfile",
+                $"/api/users/{_userProfile.Id}",
+                _updateModel);
+
+            if (updated)
+            {
+                // Reload to immediately update "Hello, [FirstName] [LastName]" in the top bar
+                await ShowToast("Success", "Successfully updated profile!", "bg-success");
+                await Task.Delay(1000); 
+                Navigation.NavigateTo("/profile", forceLoad: true);
+            }
+            else
+            {
+                await ShowToast("Error", "Unable to update profile. The email address may already be in use.", "bg-danger");
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"An unexpected error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+
+    private async Task HandleDeleteAccountAsync()
+    {
+        if (_userProfile == null)
+            return;
+
+        _isDeleting = true;
+        _errorMessage = null;
+
+        try
+        {
+            bool deleted = await ClientUserService.DeleteAsync(_userProfile.Id);
+
+            if (deleted)
+            {
+                // Sign out via browser fetch to clear the HTTP-only cookie
+                await JS.InvokeAsync<bool>("authHelper.logout", "/api/auth/logout");
+                Navigation.NavigateTo("/", forceLoad: true);
+            }
+            else
+            {
+                _errorMessage = "Unable to delete your account. Please try again.";
+                _showDeleteConfirmation = false;
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"An unexpected error occurred: {ex.Message}";
+            _showDeleteConfirmation = false;
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private async Task ShowToast(string titre, string message, string cssCouleur)
+    {
+        var toast = new ToastItem(Guid.NewGuid(), titre, message, cssCouleur, DateTime.Now.ToString("HH:mm:ss"));
+        toasts.Add(toast);
+
+        // Disparition automatique après 3 secondes
+        await Task.Delay(3000);
+        CloseToast(toast);
+    }
+
+    private void CloseToast(ToastItem toast)
+    {
+        if (toasts.Remove(toast))
+        {
+            StateHasChanged();
+        }
+    }
+
+    public record ToastItem(Guid Id, string Titre, string Message, string CssCouleur, string Heure);
+}

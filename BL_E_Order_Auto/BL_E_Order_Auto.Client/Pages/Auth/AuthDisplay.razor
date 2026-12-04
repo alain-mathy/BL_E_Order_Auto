@@ -6,12 +6,62 @@
 <AuthorizeView>
     <Authorized>
         <div class="d-flex align-items-center gap-3">
-            <span class="text-dark small fw-semibold">
-                <i class="bi bi-person-circle me-1 text-primary"></i>
-                Hello, @GetDisplayName(context.User)
-            </span>
-            <button type="button" 
-                    class="btn btn-outline-danger btn-sm fw-semibold" 
+            
+            @if (!context.User.IsInRole("Admin"))
+            {
+                <!-- Dropdown visible only for standard Users -->
+                <div class="dropdown position-relative">
+                    <button type="button"
+                            class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-1 fw-semibold border"
+                            @onclick="ToggleDropdown"
+                            aria-expanded="@_isDropdownOpen">
+                        <i class="bi bi-person-circle text-primary"></i>
+                        <span>Hello, @GetDisplayName(context.User)</span>
+                    </button>
+
+                    @if (_isDropdownOpen)
+                    {
+                        <!-- Transparent backdrop to close dropdown when clicking outside -->
+                        <div class="position-fixed top-0 start-0 w-100 h-100"
+                             style="z-index: 1040;"
+                             @onclick="CloseDropdown"></div>
+
+                        <ul class="dropdown-menu dropdown-menu-end show shadow-sm border-0 mt-1"
+                            style="z-index: 1050; right: 0; left: auto;"
+                            @onclick:stopPropagation="true">
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item d-flex align-items-center gap-2 py-2"
+                                        @onclick='() => NavigateTo("/profile")'>
+                                    <i class="bi bi-person text-primary"></i>
+                                    <span>Profile</span>
+                                </button>
+                            </li>
+                            <li>
+                                <button type="button"
+                                        class="dropdown-item d-flex align-items-center gap-2 py-2"
+                                        @onclick='() => NavigateTo("/change-password")'>
+                                    <i class="bi bi-key text-primary"></i>
+                                    <span>Change Password</span>
+                                </button>
+                            </li>
+                        </ul>
+                    }
+
+                </div>
+            }
+            else
+            {
+                <!-- Static display for Admin -->
+                <span class="text-dark small fw-semibold">
+                    <i class="bi bi-shield-lock text-primary me-1"></i>
+                    Hello, @context.User.Identity?.Name
+                </span>
+            }
+
+            <!-- Logout Button (Visible for both User and Admin) -->
+            <button type="button"
+                    class="btn btn-outline-danger btn-sm fw-semibold"
                     @onclick="HandleLogoutAsync"
                     disabled="@_isLoggingOut">
                 @if (_isLoggingOut)
@@ -37,6 +87,17 @@
 
 @code {
     private bool _isLoggingOut;
+    private bool _isDropdownOpen;
+
+    private void ToggleDropdown()
+    {
+        _isDropdownOpen = !_isDropdownOpen;
+    }
+
+    private void CloseDropdown()
+    {
+        _isDropdownOpen = false;
+    }
 
     private string GetDisplayName(ClaimsPrincipal user)
     {
@@ -64,5 +125,11 @@
         {
             _isLoggingOut = false;
         }
+    }
+
+    private void NavigateTo(string url)
+    {
+        _isDropdownOpen = false;
+        Navigation.NavigateTo(url);
     }
 }

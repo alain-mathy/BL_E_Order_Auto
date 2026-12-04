@@ -20,5 +20,6 @@ builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(builder.
 
 // 5. Register the ClientAuthService under the shared IAuthService contract
 builder.Services.AddScoped<IAuthService, ClientAuthService>();
+builder.Services.AddScoped<IUserService, ClientUserService>();
 
 await builder.Build().RunAsync();

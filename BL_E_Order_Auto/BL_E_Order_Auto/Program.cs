@@ -14,6 +14,7 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents()
+    .AddCircuitOptions(options => options.DetailedErrors = true)
     .AddInteractiveWebAssemblyComponents()
     .AddAuthenticationStateSerialization(options =>
     {
@@ -35,6 +36,7 @@ builder.Services.AddHttpContextAccessor();
 
 // Register the ServerAuthService under the shared IAuthService contract
 builder.Services.AddScoped<IAuthService, ServerAuthService>();
+builder.Services.AddScoped<IUserService, ServerUserService>();
 
 // Replace or enrich the baseline Blazor authentication registration:
 builder.Services.AddScoped<AuthenticationStateProvider, PersistingServerAuthenticationStateProvider>();
@@ -53,6 +55,7 @@ builder.Services.AddAuthentication(options =>
         options.Cookie.HttpOnly = true; // Security: Inaccessible via JavaScript (XSS Protection)
         options.Cookie.SameSite = SameSiteMode.Lax; // Required for reliable cross-project Blazor Auto state transition
         options.LoginPath = "/login"; // UI login route redirect
+        options.AccessDeniedPath = "/"; // UI access denied redirect
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
 
