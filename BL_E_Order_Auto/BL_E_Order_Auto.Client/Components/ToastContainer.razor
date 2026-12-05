@@ -1,0 +1,72 @@
+﻿@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@implements IDisposable
+@inject ToastService ToastService
+
+@foreach (var group in ToastService.ActiveToasts.GroupBy(t => t.Position))
+{
+    <div class="blazored-toast-container @GetPositionClass(group.Key)">
+        @foreach (var toast in group.ToList())
+        {
+            <div class="blazored-toast @toast.CssClass" role="alert">
+                <div class="blazored-toast-icon">
+                    @if (toast.CssClass.Contains("success"))
+                    {
+                        <i class="bi bi-check-circle-fill"></i>
+                    }
+                    else if (toast.CssClass.Contains("danger"))
+                    {
+                        <i class="bi bi-exclamation-octagon-fill"></i>
+                    }
+                    else
+                    {
+                        <i class="bi bi-info-circle-fill"></i>
+                    }
+                </div>
+                <div class="blazored-toast-body">
+                    <h6 class="blazored-toast-heading">@toast.Title</h6>
+                    <p class="blazored-toast-message">@toast.Message</p>
+                </div>
+                <button type="button"
+                        class="blazored-toast-close"
+                        @onclick="() => DismissToast(toast.Id)"
+                        aria-label="Close">
+                    &times;
+                </button>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        ToastService.OnToastAdded += HandleToastChanged;
+        ToastService.OnToastRemoved += HandleToastChanged;
+    }
+
+    private string GetPositionClass(ToastPosition position) => position switch
+    {
+        ToastPosition.TopLeft => "position-top-left",
+        ToastPosition.TopCenter => "position-top-center",
+        ToastPosition.BottomRight => "position-bottom-right",
+        ToastPosition.BottomLeft => "position-bottom-left",
+        ToastPosition.BottomCenter => "position-bottom-center",
+        _ => "position-top-right"
+    };
+
+    private void HandleToastChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void DismissToast(Guid id)
+    {
+        ToastService.ClearToast(id);
+    }
+
+    public void Dispose()
+    {
+        ToastService.OnToastAdded -= HandleToastChanged;
+        ToastService.OnToastRemoved -= HandleToastChanged;
+    }
+}

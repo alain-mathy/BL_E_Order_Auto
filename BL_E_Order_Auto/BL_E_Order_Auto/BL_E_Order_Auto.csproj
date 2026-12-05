@@ -10,6 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\BL_E_Order_Auto.Shared\BL_E_Order_Auto.Shared.csproj" />
     <ProjectReference Include="..\BL_E_Order_Auto.Client\BL_E_Order_Auto.Client.csproj" />
+    <PackageReference Include="CloudinaryDotNet" Version="1.29.3" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
@@ -20,6 +21,12 @@
     </PackageReference>
     <PackageReference Include="Scalar.AspNetCore" Version="2.19.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="Services\ServerCloudinaryImageUploadService.cs">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Compile>
   </ItemGroup>
 
 </Project>

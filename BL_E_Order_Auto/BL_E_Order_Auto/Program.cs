@@ -1,4 +1,5 @@
 using BL_E_Order_Auto.Client.Pages;
+using BL_E_Order_Auto.Client.Services;
 using BL_E_Order_Auto.Components;
 using BL_E_Order_Auto.Data;
 using BL_E_Order_Auto.Security;
@@ -37,6 +38,12 @@ builder.Services.AddHttpContextAccessor();
 // Register the ServerAuthService under the shared IAuthService contract
 builder.Services.AddScoped<IAuthService, ServerAuthService>();
 builder.Services.AddScoped<IUserService, ServerUserService>();
+builder.Services.AddScoped<ICategoryService, ServerCategoryService>();
+builder.Services.AddScoped<IProductService, ServerProductService>();
+builder.Services.AddScoped<IPromotionService, ServerPromotionService>();
+builder.Services.AddScoped<IImageUploadService, ServerCloudinaryImageUploadService>();
+
+builder.Services.AddScoped<ToastService>();
 
 // Replace or enrich the baseline Blazor authentication registration:
 builder.Services.AddScoped<AuthenticationStateProvider, PersistingServerAuthenticationStateProvider>();

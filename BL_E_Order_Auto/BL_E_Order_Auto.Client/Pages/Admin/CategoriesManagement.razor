@@ -1,0 +1,386 @@
+﻿@page "/admin/categories"
+@using BL_E_Order_Auto.Client.Pages.Product
+@attribute [Authorize(Roles = "Admin")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Categories Management - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Categories Management</h2>
+            <p class="text-muted small mb-0">Organize product aisles and manage category visibility</p>
+        </div>
+        <button type="button" class="btn btn-primary fw-semibold shadow-sm" @onclick="OpenCreateModal">
+            <i class="bi bi-plus-lg me-1"></i>New Category
+        </button>
+    </div>
+
+    <!-- Search Bar -->
+    <div class="card shadow-sm border-0 rounded-3 mb-4">
+        <div class="card-body p-3">
+            <input type="text"
+                   class="form-control"
+                   placeholder="Search categories by name or description..."
+                   @bind="_searchTerm"
+                   @bind:event="oninput" />
+        </div>
+    </div>
+
+    <!-- Categories Table -->
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (!FilteredCategories.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-0">No categories found.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow border-0 rounded-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Name</th>
+                            <th>Description</th>
+                            <th>Products</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var category in FilteredCategories)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-semibold">@category.Name</td>
+                                <td class="text-muted small">@(string.IsNullOrWhiteSpace(category.Description) ? "-" : category.Description)</td>
+                                <td>
+                                    <span class="badge bg-light text-dark border">@category.ProductCount</span>
+                                </td>
+                                <td>
+                                    <span class="badge @(category.IsActive ? "bg-success" : "bg-secondary")">
+                                        @(category.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <button type="button"
+                                            class="btn btn-outline-primary btn-sm me-1"
+                                            @onclick="() => OpenEditModal(category)">
+                                        Edit
+                                    </button>
+                                    <button type="button"
+                                            class="btn btn-outline-danger btn-sm"
+                                            disabled="@(category.ProductCount > 0)"
+                                            title="@(category.ProductCount > 0 ? "Cannot delete a category with products" : "Delete category")"
+                                            @onclick="() => PromptDeleteCategory(category)">
+                                        Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+</div>
+
+<!-- Create / Edit Category Modal -->
+@if (_showFormModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-primary">
+                        @(_editingCategoryId.HasValue ? "Edit Category" : "New Category")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseFormModal" aria-label="Close"></button>
+                </div>
+                <EditForm Model="_formModel" OnValidSubmit="HandleSaveCategoryAsync" FormName="CategoryForm">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label for="catName" class="form-label fw-semibold">Name</label>
+                            <InputText id="catName" class="form-control" @bind-Value="_formModel.Name" />
+                            <ValidationMessage For="() => _formModel.Name" class="text-danger small mt-1" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="catDescription" class="form-label fw-semibold">Description</label>
+                            <InputTextArea id="catDescription" class="form-control" rows="3" @bind-Value="_formModel.Description" />
+                            <ValidationMessage For="() => _formModel.Description" class="text-danger small mt-1" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="catImage" class="form-label fw-semibold">Category Image</label>
+                            <div class="input-group">
+                                @* <InputFile id="catImage" class="form-control" accept=".jpg,.jpeg,.png,.webp" OnChange="HandleImageSelectedAsync" disabled="@_isUploadingImage" /> *@
+                                <button type="button" class="btn btn-outline-secondary" @onclick="OpenGalleryDialogAsync" disabled="@_isUploadingImage">Select from Gallery</button>
+                            </div>
+                            @if (_isUploadingImage)
+                            {
+                                <div class="text-primary small mt-2">
+                                    <span class="spinner-border spinner-border-sm me-1"></span>Uploading to Cloudinary...
+                                </div>
+                            }
+                            @if (!string.IsNullOrEmpty(_formModel.ImageUrl))
+                            {
+                                <div class="mt-2">
+                                    <img src="@_formModel.ImageUrl" alt="Preview" class="img-thumbnail" style="max-height: 120px;" />
+                                </div>
+                            }
+                        </div>
+
+                        <div class="form-check form-switch">
+                            <InputCheckbox id="catActive" class="form-check-input" @bind-Value="_formModel.IsActive" />
+                            <label for="catActive" class="form-check-label fw-semibold">Active (visible in store)</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseFormModal" disabled="@_isSaving">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold" disabled="@_isSaving">
+                            @(_isSaving ? "Saving..." : "Save Category")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (_categoryToDelete != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-danger">Confirm Deletion</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDeleteCategory" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">
+                        Are you sure you want to delete the category <strong>@_categoryToDelete.Name</strong>?
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelDeleteCategory" disabled="@_isDeleting">Cancel</button>
+                    <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteCategoryAsync" disabled="@_isDeleting">
+                        @(_isDeleting ? "Deleting..." : "Delete")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+<CloudinaryGalleryDialog @ref="_galleryDialog" OnImageSelected="OnGalleryImageSelected" />
+
+@code {
+    private List<CategoryDto> _categories = new();
+    private UpdateCategoryDto _formModel = new();
+    private CategoryDto? _categoryToDelete;
+    private int? _editingCategoryId;
+    private string _searchTerm = string.Empty;
+    private bool _isLoading = true;
+    private bool _showFormModal;
+    private bool _isSaving;
+    private bool _isDeleting;
+    private bool _isUploadingImage;
+    private CloudinaryGalleryDialog? _galleryDialog;
+
+    private IEnumerable<CategoryDto> FilteredCategories => _categories
+        .Where(c => string.IsNullOrWhiteSpace(_searchTerm)
+            || c.Name.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrEmpty(c.Description) && c.Description.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategoriesAsync();
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        _isLoading = true;
+
+        try
+        {
+            var result = await ClientCategoryService.GetAllAsync();
+            _categories = result.ToList();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Failed to load categories: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateModal()
+    {
+        _editingCategoryId = null;
+        _formModel = new UpdateCategoryDto { IsActive = true };
+        _showFormModal = true;
+    }
+
+    private void OpenEditModal(CategoryDto category)
+    {
+        _editingCategoryId = category.Id;
+        _formModel = new UpdateCategoryDto
+        {
+            Name = category.Name,
+            Description = category.Description,
+            ImageUrl = category.ImageUrl,
+            IsActive = category.IsActive
+        };
+        _showFormModal = true;
+    }
+
+    private void CloseFormModal()
+    {
+        _showFormModal = false;
+        _editingCategoryId = null;
+    }
+
+    private async Task HandleSaveCategoryAsync()
+    {
+        _isSaving = true;
+
+        try
+        {
+            if (_editingCategoryId.HasValue)
+            {
+                bool updated = await ClientCategoryService.UpdateAsync(_editingCategoryId.Value, _formModel);
+                if (updated)
+                {
+                    ToastService.ShowSuccess("Category updated successfully.");
+                    CloseFormModal();
+                    await LoadCategoriesAsync();
+                }
+                else
+                {
+                    ToastService.ShowError("Unable to update category. Name may already exist.");
+                }
+            }
+            else
+            {
+                var created = await ClientCategoryService.CreateAsync(_formModel);
+                if (created != null)
+                {
+                    ToastService.ShowSuccess("Category created successfully.");
+                    CloseFormModal();
+                    await LoadCategoriesAsync();
+                }
+                else
+                {
+                    ToastService.ShowError("Unable to create category. Name may already exist.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"An unexpected error occurred: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void PromptDeleteCategory(CategoryDto category)
+    {
+        _categoryToDelete = category;
+    }
+
+    private void CancelDeleteCategory()
+    {
+        _categoryToDelete = null;
+    }
+
+    private async Task ConfirmDeleteCategoryAsync()
+    {
+        if (_categoryToDelete == null)
+            return;
+
+        _isDeleting = true;
+
+        try
+        {
+            bool deleted = await ClientCategoryService.DeleteAsync(_categoryToDelete.Id);
+            if (deleted)
+            {
+                ToastService.ShowSuccess("Category deleted successfully.");
+                _categories.Remove(_categoryToDelete);
+                _categoryToDelete = null;
+            }
+            else
+            {
+                ToastService.ShowError("Unable to delete category.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"An unexpected error occurred: {ex.Message}");
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private async Task HandleImageSelectedAsync(InputFileChangeEventArgs e)
+    {
+        _isUploadingImage = true;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(5 * 1024 * 1024);
+            var url = await ClientImageUploadService.UploadImageAsync(stream, e.File.Name, e.File.ContentType);
+
+            if (!string.IsNullOrEmpty(url))
+            {
+                _formModel.ImageUrl = url;
+                ToastService.ShowSuccess("Image uploaded successfully.");
+            }
+            else
+            {
+                ToastService.ShowError("Failed to upload image.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Upload error: {ex.Message}");
+        }
+        finally
+        {
+            _isUploadingImage = false;
+        }
+    }
+
+    private async Task OpenGalleryDialogAsync()
+    {
+        if (_galleryDialog != null)
+        {
+            await _galleryDialog.OpenDialogAsync();
+        }
+    }
+
+    private void OnGalleryImageSelected(string selectedUrl)
+    {
+        _formModel.ImageUrl = selectedUrl;
+        ToastService.ShowSuccess("Image selected from Cloudinary gallery.");
+    }
+}

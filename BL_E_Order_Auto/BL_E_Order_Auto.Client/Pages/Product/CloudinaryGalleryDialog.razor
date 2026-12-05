@@ -1,0 +1,98 @@
+﻿@if (_isVisible)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);" role="dialog">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable modal-dialog-centered">
+            <div class="modal-content shadow-lg border-0">
+                <div class="modal-header bg-dark text-white">
+                    <h5 class="modal-title font-weight-bold">
+                        <i class="bi bi-images me-2"></i>Select Cloudinary Asset
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" aria-label="Close" @onclick="CloseDialog"></button>
+                </div>
+                <div class="modal-body bg-light">
+                    @if (_isLoading)
+                    {
+                        <div class="d-flex flex-column justify-content-center align-items-center my-5">
+                            <div class="spinner-border text-primary mb-2" role="status"></div>
+                            <span class="text-muted small">Fetching library catalog...</span>
+                        </div>
+                    }
+                    else if (!_images.Any())
+                    {
+                        <div class="alert alert-info text-center my-4" role="alert">
+                            <i class="bi bi-info-circle me-2"></i>No media assets stored inside the "Products" repository folder.
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="row row-cols-2 row-cols-md-4 g-3">
+                            @foreach (var imageUrl in _images)
+                            {
+                                <div class="col">
+                                    <div class="card h-100 border-0 shadow-sm img-selectable-card @(imageUrl == _selectedUrl ? "border border-primary border-3" : "")"
+                                         @onclick="() => SelectImage(imageUrl)" style="cursor: pointer;">
+                                        <div class="ratio ratio-1x1 bg-white rounded-top overflow-hidden">
+                                            <img src="@imageUrl" class="card-img-top object-fit-cover p-1" alt="Cloudinary Asset" />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+                <div class="modal-footer bg-white border-top">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CloseDialog">Cancel</button>
+                    <button type="button" class="btn btn-primary" disabled="@string.IsNullOrEmpty(_selectedUrl)" @onclick="ConfirmSelection">
+                        Confirm Selection
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public EventCallback<string> OnImageSelected { get; set; }
+
+    private List<string> _images = new();
+    private bool _isVisible = false;
+    private bool _isLoading = false;
+    private string? _selectedUrl;
+
+    /// <summary>
+    /// Open the structured modal view representation context state layer.
+    /// </summary>
+    public async Task OpenDialogAsync()
+    {
+        _selectedUrl = null;
+        _isVisible = true;
+        _isLoading = true;
+        StateHasChanged();
+
+        var result = await ClientImageUploadService.ListImagesAsync();
+        _images = result.ToList();
+
+        _isLoading = false;
+        StateHasChanged();
+    }
+
+    private void CloseDialog()
+    {
+        _isVisible = false;
+    }
+
+    private void SelectImage(string url)
+    {
+        _selectedUrl = url;
+    }
+
+    private async Task ConfirmSelection()
+    {
+        if (!string.IsNullOrEmpty(_selectedUrl))
+        {
+            await OnImageSelected.InvokeAsync(_selectedUrl);
+            CloseDialog();
+        }
+    }
+}

@@ -1,16 +1,17 @@
-﻿@using BL_E_Order_Auto.Client.Pages.Auth
+﻿@using BL_E_Order_Auto.Client.Components
+@using BL_E_Order_Auto.Client.Pages.Auth
 @inherits LayoutComponentBase
 
+<ToastContainer />
 <div class="page">
     <div class="sidebar">
         <NavMenu />
     </div>
 
     <main>
-         <div class="top-row px-4 d-flex justify-content-end align-items-center">
+        <div class="top-row px-4 d-flex justify-content-end align-items-center">
             <AuthDisplay />
         </div>
-
         <article class="content px-4">
             @Body
         </article>

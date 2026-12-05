@@ -169,7 +169,6 @@
     private bool _showDeleteConfirmation;
     private string? _successMessage;
     private string? _errorMessage;
-    private List<ToastItem> toasts = [];
 
     protected override async Task OnInitializedAsync()
     {
@@ -230,13 +229,13 @@
             if (updated)
             {
                 // Reload to immediately update "Hello, [FirstName] [LastName]" in the top bar
-                await ShowToast("Success", "Successfully updated profile!", "bg-success");
+                ToastService.ShowSuccess("Successfully updated profile!", ToastPosition.TopRight);
                 await Task.Delay(1000); 
-                Navigation.NavigateTo("/profile", forceLoad: true);
+                Navigation.NavigateTo("/profile");
             }
             else
             {
-                await ShowToast("Error", "Unable to update profile. The email address may already be in use.", "bg-danger");
+                ToastService.ShowError("Unable to update profile. The email address may already be in use.", ToastPosition.TopRight);
             }
         }
         catch (Exception ex)
@@ -285,23 +284,4 @@
         }
     }
 
-    private async Task ShowToast(string titre, string message, string cssCouleur)
-    {
-        var toast = new ToastItem(Guid.NewGuid(), titre, message, cssCouleur, DateTime.Now.ToString("HH:mm:ss"));
-        toasts.Add(toast);
-
-        // Disparition automatique après 3 secondes
-        await Task.Delay(3000);
-        CloseToast(toast);
-    }
-
-    private void CloseToast(ToastItem toast)
-    {
-        if (toasts.Remove(toast))
-        {
-            StateHasChanged();
-        }
-    }
-
-    public record ToastItem(Guid Id, string Titre, string Message, string CssCouleur, string Heure);
 }

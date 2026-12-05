@@ -1,0 +1,399 @@
+﻿@page "/admin/promotions"
+
+@attribute [Authorize(Roles = "Admin")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Promotions Management - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Promotions Management</h2>
+            <p class="text-muted small mb-0">Create and schedule product discounts for Collect & Go</p>
+        </div>
+        <button type="button" class="btn btn-primary fw-semibold shadow-sm" @onclick="OpenCreateModal">
+            <i class="bi bi-plus-lg me-1"></i>New Promotion
+        </button>
+    </div>
+
+    <!-- Search & Status Filter Bar -->
+    <div class="card shadow-sm border-0 rounded-3 mb-4">
+        <div class="card-body p-3">
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Search by promotion title or product name..."
+                           @bind="_searchTerm"
+                           @bind:event="oninput" />
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select" @bind="_statusFilter">
+                        <option value="all">All Promotions</option>
+                        <option value="valid">Currently Active & Valid</option>
+                        <option value="inactive">Inactive / Expired</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Promotions Table -->
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (!FilteredPromotions.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-0">No promotions found.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow border-0 rounded-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Title</th>
+                            <th>Product</th>
+                            <th>Discount</th>
+                            <th>Validity Period</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var promo in FilteredPromotions)
+                        {
+                            bool isCurrentlyValid = IsCurrentlyValid(promo);
+                            <tr>
+                                <td class="ps-4 fw-semibold">@promo.Title</td>
+                                <td>@promo.ProductName</td>
+                                <td>
+                                    <span class="badge bg-danger">-@promo.DiscountPercentage.ToString("0.##")%</span>
+                                </td>
+                                <td class="small text-muted">
+                                    @promo.StartDate.ToString("MMM dd, yyyy") — @promo.EndDate.ToString("MMM dd, yyyy")
+                                </td>
+                                <td>
+                                    @if (isCurrentlyValid)
+                                    {
+                                        <span class="badge bg-success">Active</span>
+                                    }
+                                    else if (!promo.IsActive)
+                                    {
+                                        <span class="badge bg-secondary">Disabled</span>
+                                    }
+                                    else if (promo.StartDate > DateTime.UtcNow)
+                                    {
+                                        <span class="badge bg-info text-dark">Scheduled</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-warning text-dark">Expired</span>
+                                    }
+                                </td>
+                                <td class="text-end pe-4">
+                                    <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => OpenEditModal(promo)">
+                                        Edit
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => PromptDeletePromotion(promo)">
+                                        Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+</div>
+
+<!-- Create / Edit Promotion Modal -->
+@if (_showFormModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-primary">
+                        @(_editingPromotionId.HasValue ? "Edit Promotion" : "New Promotion")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseFormModal" aria-label="Close"></button>
+                </div>
+                <EditForm Model="_formModel" OnValidSubmit="HandleSavePromotionAsync" FormName="PromotionForm">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Promotion Title</label>
+                            <InputText class="form-control" placeholder="e.g. Weekend Deal -20%" @bind-Value="_formModel.Title" />
+                            <ValidationMessage For="() => _formModel.Title" class="text-danger small mt-1" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Target Product</label>
+                            <InputSelect class="form-select" @bind-Value="_formModel.ProductId">
+                                <option value="0">-- Select Product --</option>
+                                @foreach (var prod in _products)
+                                {
+                                    <option value="@prod.Id">@prod.Name (@($"{prod.UnitPrice:0.00} €"))</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="() => _formModel.ProductId" class="text-danger small mt-1" />
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Discount Percentage (%)</label>
+                            <InputNumber class="form-control" @bind-Value="_formModel.DiscountPercentage" />
+                            <ValidationMessage For="() => _formModel.DiscountPercentage" class="text-danger small mt-1" />
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Start Date</label>
+                                <InputDate class="form-control" @bind-Value="_formModel.StartDate" />
+                                <ValidationMessage For="() => _formModel.StartDate" class="text-danger small mt-1" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">End Date</label>
+                                <InputDate class="form-control" @bind-Value="_formModel.EndDate" />
+                                <ValidationMessage For="() => _formModel.EndDate" class="text-danger small mt-1" />
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch">
+                            <InputCheckbox id="promoActive" class="form-check-input" @bind-Value="_formModel.IsActive" />
+                            <label for="promoActive" class="form-check-label fw-semibold">Enabled</label>
+                        </div>
+
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseFormModal" disabled="@_isSaving">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold" disabled="@_isSaving">
+                            @(_isSaving ? "Saving..." : "Save Promotion")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+<!-- Delete Confirmation Modal -->
+@if (_promotionToDelete != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-danger">Confirm Deletion</h5>
+                    <button type="button" class="btn-close" @onclick="CancelDeletePromotion" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">
+                        Are you sure you want to delete the promotion <strong>@_promotionToDelete.Title</strong>?
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="CancelDeletePromotion" disabled="@_isDeleting">Cancel</button>
+                    <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeletePromotionAsync" disabled="@_isDeleting">
+                        @(_isDeleting ? "Deleting..." : "Delete")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PromotionDto> _promotions = new();
+    private List<ProductDto> _products = new();
+    private UpdatePromotionDto _formModel = new();
+    private PromotionDto? _promotionToDelete;
+    private int? _editingPromotionId;
+    private string _searchTerm = string.Empty;
+    private string _statusFilter = "all";
+    private bool _isLoading = true;
+    private bool _showFormModal;
+    private bool _isSaving;
+    private bool _isDeleting;
+
+    private IEnumerable<PromotionDto> FilteredPromotions => _promotions
+        .Where(pr => _statusFilter switch
+        {
+            "valid" => IsCurrentlyValid(pr),
+            "inactive" => !IsCurrentlyValid(pr),
+            _ => true
+        })
+        .Where(pr => string.IsNullOrWhiteSpace(_searchTerm)
+            || pr.Title.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || pr.ProductName.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+
+        try
+        {
+            var promosTask = ClientPromotionService.GetAllAsync();
+            var productsTask = ClientProductService.GetAllAsync();
+
+            await Task.WhenAll(promosTask, productsTask);
+
+            _promotions = (await promosTask).ToList();
+            _products = (await productsTask).ToList();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Failed to load promotions: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static bool IsCurrentlyValid(PromotionDto promo)
+    {
+        var now = DateTime.UtcNow;
+        return promo.IsActive && promo.StartDate <= now && promo.EndDate >= now;
+    }
+
+    private void OpenCreateModal()
+    {
+        _editingPromotionId = null;
+        _formModel = new UpdatePromotionDto
+        {
+            StartDate = DateTime.UtcNow.Date,
+            EndDate = DateTime.UtcNow.Date.AddDays(7),
+            DiscountPercentage = 10,
+            IsActive = true,
+            ProductId = _products.FirstOrDefault()?.Id ?? 0
+        };
+        _showFormModal = true;
+    }
+
+    private void OpenEditModal(PromotionDto promo)
+    {
+        _editingPromotionId = promo.Id;
+        _formModel = new UpdatePromotionDto
+        {
+            Title = promo.Title,
+            DiscountPercentage = promo.DiscountPercentage,
+            StartDate = promo.StartDate,
+            EndDate = promo.EndDate,
+            IsActive = promo.IsActive,
+            ProductId = promo.ProductId
+        };
+        _showFormModal = true;
+    }
+
+    private void CloseFormModal()
+    {
+        _showFormModal = false;
+        _editingPromotionId = null;
+    }
+
+    private async Task HandleSavePromotionAsync()
+    {
+        if (_formModel.EndDate < _formModel.StartDate)
+        {
+            ToastService.ShowError("End date must be on or after the start date.");
+            return;
+        }
+
+        _isSaving = true;
+
+        try
+        {
+            if (_editingPromotionId.HasValue)
+            {
+                bool updated = await ClientPromotionService.UpdateAsync(_editingPromotionId.Value, _formModel);
+                if (updated)
+                {
+                    ToastService.ShowSuccess("Promotion updated successfully.");
+                    CloseFormModal();
+                    await LoadDataAsync();
+                }
+                else
+                {
+                    ToastService.ShowError("Unable to update promotion.");
+                }
+            }
+            else
+            {
+                var created = await ClientPromotionService.CreateAsync(_formModel);
+                if (created != null)
+                {
+                    ToastService.ShowSuccess("Promotion created successfully.");
+                    CloseFormModal();
+                    await LoadDataAsync();
+                }
+                else
+                {
+                    ToastService.ShowError("Unable to create promotion.");
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"An unexpected error occurred: {ex.Message}");
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+
+    private void PromptDeletePromotion(PromotionDto promo) => _promotionToDelete = promo;
+    private void CancelDeletePromotion() => _promotionToDelete = null;
+
+    private async Task ConfirmDeletePromotionAsync()
+    {
+        if (_promotionToDelete == null)
+            return;
+
+        _isDeleting = true;
+
+        try
+        {
+            bool deleted = await ClientPromotionService.DeleteAsync(_promotionToDelete.Id);
+            if (deleted)
+            {
+                ToastService.ShowSuccess("Promotion deleted successfully.");
+                _promotions.Remove(_promotionToDelete);
+                _promotionToDelete = null;
+            }
+            else
+            {
+                ToastService.ShowError("Unable to delete promotion.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"An unexpected error occurred: {ex.Message}");
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+}
