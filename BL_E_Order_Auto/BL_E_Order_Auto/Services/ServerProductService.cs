@@ -89,6 +89,7 @@ namespace BL_E_Order_Auto.Services
                 PackPrice = dto.HasPackOption ? dto.PackPrice : null,
                 PackLabel = dto.HasPackOption ? dto.PackLabel?.Trim() : null,
                 StockQuantity = dto.StockQuantity,
+                PackStockQuantity = dto.HasPackOption ? (dto.PackStockQuantity ?? 0) : null,
                 IsAvailable = dto.IsAvailable,
                 CategoryId = dto.CategoryId
             };
@@ -129,6 +130,7 @@ namespace BL_E_Order_Auto.Services
             product.PackPrice = dto.HasPackOption ? dto.PackPrice : null;
             product.PackLabel = dto.HasPackOption ? dto.PackLabel?.Trim() : null;
             product.StockQuantity = dto.StockQuantity;
+            product.PackStockQuantity = dto.HasPackOption ? (dto.PackStockQuantity ?? 0) : null;
             product.IsAvailable = dto.IsAvailable;
             product.CategoryId = dto.CategoryId;
 
@@ -171,6 +173,7 @@ namespace BL_E_Order_Auto.Services
                 PackPrice = product.PackPrice,
                 PackLabel = product.PackLabel,
                 StockQuantity = product.StockQuantity,
+                PackStockQuantity = product.PackStockQuantity,
                 IsAvailable = product.IsAvailable,
                 CategoryId = product.CategoryId,
                 CategoryName = product.Category?.Name ?? string.Empty,

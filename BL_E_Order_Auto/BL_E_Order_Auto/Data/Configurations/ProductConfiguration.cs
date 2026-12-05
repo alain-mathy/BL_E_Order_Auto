@@ -38,11 +38,20 @@ namespace BL_E_Order_Auto.Data.Configurations
                 .IsRequired()
                 .HasMaxLength(50);
 
+            builder.Property(p => p.PackQuantity)
+                .IsRequired(false);
+
             builder.Property(p => p.PackPrice)
                 .HasPrecision(10, 2);
 
             builder.Property(p => p.PackLabel)
                 .HasMaxLength(50);
+
+            builder.Property(p => p.PackStockQuantity)
+                .IsRequired(false);
+
+            builder.Property(p => p.StockQuantity)
+                .IsRequired();
 
             builder.HasOne(p => p.Category)
                 .WithMany(c => c.Products)

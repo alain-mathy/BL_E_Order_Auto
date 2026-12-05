@@ -145,6 +145,9 @@ namespace BL_E_Order_Auto.Migrations
                     b.Property<int?>("PackQuantity")
                         .HasColumnType("int");
 
+                    b.Property<int?>("PackStockQuantity")
+                        .HasColumnType("int");
+
                     b.Property<int>("StockQuantity")
                         .HasColumnType("int");
 

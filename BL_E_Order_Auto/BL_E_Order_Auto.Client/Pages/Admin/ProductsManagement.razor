@@ -119,15 +119,43 @@
                                     }
                                 </td>
                                 <td>
-                                    <span class="badge @(product.StockQuantity > 10 ? "bg-light text-dark border" : product.StockQuantity > 0 ? "bg-warning text-dark" : "bg-danger")">
-                                        @product.StockQuantity units
-                                    </span>
+                                    @if (product.IsSoldByUnit)
+                                    {
+                                        <div>
+                                            <span class="badge @(product.StockQuantity > 10 ? "bg-light text-dark border" : product.StockQuantity > 0 ? "bg-warning text-dark" : "bg-danger")">
+                                                @product.StockQuantity units
+                                            </span>
+                                        </div>
+                                    }
+                                    @if (product.HasPackOption)
+                                    {
+                                        <div class="mt-1">
+                                            <span class="badge @((product.PackStockQuantity ?? 0) > 5 ? "bg-light text-dark border" : (product.PackStockQuantity ?? 0) > 0 ? "bg-warning text-dark" : "bg-danger")">
+                                                @(product.PackStockQuantity ?? 0) packs
+                                            </span>
+                                        </div>
+                                    }
                                 </td>
+
+                                @{
+                                    bool isOutOfStock = (!product.IsSoldByUnit || product.StockQuantity <= 0)
+                                                        && (!product.HasPackOption || (product.PackStockQuantity ?? 0) <= 0);
+                                }
                                 <td>
-                                    <span class="badge @(product.IsAvailable ? "bg-success" : "bg-secondary")">
-                                        @(product.IsAvailable ? "Available" : "Unavailable")
-                                    </span>
+                                    @if (!product.IsAvailable)
+                                    {
+                                        <span class="badge bg-secondary">Hidden / Unavailable</span>
+                                    }
+                                    else if (isOutOfStock)
+                                    {
+                                        <span class="badge bg-danger">Out of Stock</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success">In Stock</span>
+                                    }
                                 </td>
+
                                 <td class="text-end pe-4">
                                     <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => OpenEditModal(product)">Edit</button>
                                     <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => PromptDeleteProduct(product)">Delete</button>
@@ -243,17 +271,23 @@
                                         <InputNumber class="form-control" placeholder="e.g. 6, 15, 30" @bind-Value="_formModel.PackQuantity" />
                                         <ValidationMessage For="() => _formModel.PackQuantity" class="text-danger small mt-1" />
                                     </div>
-                                    <div class="col-md-4">
+                                    <div class="col-md-3">
                                         <label class="form-label small fw-semibold">Pack Price (€)</label>
                                         <InputNumber class="form-control" @bind-Value="_formModel.PackPrice" />
                                         <ValidationMessage For="() => _formModel.PackPrice" class="text-danger small mt-1" />
                                     </div>
-                                    <div class="col-md-5">
+                                    <div class="col-md-3">
+                                        <label class="form-label small fw-semibold">Pack Stock</label>
+                                        <InputNumber class="form-control" @bind-Value="_formModel.PackStockQuantity" />
+                                        <ValidationMessage For="() => _formModel.PackStockQuantity" class="text-danger small mt-1" />
+                                    </div>
+                                    <div class="col-md-3">
                                         <label class="form-label small fw-semibold">Pack Label</label>
                                         <InputText class="form-control" placeholder="e.g. Pack of 6" @bind-Value="_formModel.PackLabel" />
                                     </div>
                                 </div>
                             }
+
                         </div>
 
                         <!-- Stock & Availability -->
@@ -422,6 +456,7 @@
             PackPrice = product.PackPrice,
             PackLabel = product.PackLabel,
             StockQuantity = product.StockQuantity,
+            PackStockQuantity = product.PackStockQuantity,
             IsAvailable = product.IsAvailable,
             CategoryId = product.CategoryId
         };

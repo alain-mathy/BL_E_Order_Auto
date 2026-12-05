@@ -48,6 +48,10 @@ namespace BL_E_Order_Auto.Shared.DTOs.Product
         [MaxLength(50, ErrorMessage = "Pack label cannot exceed 50 characters.")]
         public string? PackLabel { get; set; }
 
+        [Range(0, int.MaxValue, ErrorMessage = "Pack stock quantity cannot be negative.")]
+        public int? PackStockQuantity { get; set; }
+
+
         [Range(0, int.MaxValue, ErrorMessage = "Stock quantity cannot be negative.")]
         public int StockQuantity { get; set; }
 

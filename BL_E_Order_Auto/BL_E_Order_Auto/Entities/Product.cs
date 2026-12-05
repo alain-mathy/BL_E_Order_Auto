@@ -25,6 +25,7 @@ namespace BL_E_Order_Auto.Entities
         public int? PackQuantity { get; set; }
         public decimal? PackPrice { get; set; }
         public string? PackLabel { get; set; }
+        public int? PackStockQuantity { get; set; }
 
         // Stock (tracked in base units) & availability
         public int StockQuantity { get; set; }

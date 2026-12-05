@@ -1,0 +1,411 @@
+﻿@page "/"
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Collect & Go - Online Grocery Store</PageTitle>
+
+<div class="container my-5">
+
+    <!-- Store Banner -->
+    <div class="p-4 p-md-5 mb-4 rounded-3 bg-primary text-white shadow-sm">
+        <div class="row align-items-center">
+            <div class="col-lg-8">
+                <h1 class="fw-bold mb-2">Welcome to Collect & Go</h1>
+                <p class="mb-0 opacity-90">
+                    Order your groceries online and pick them up at your selected collection point.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search & Filters Bar -->
+    <div class="card shadow-sm border-0 rounded-3 mb-4">
+        <div class="card-body p-3">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-5">
+                    <input type="text"
+                           class="form-control"
+                           placeholder="Search products or brands..."
+                           @bind="_searchTerm"
+                           @bind:event="oninput" />
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select" @bind="_selectedCategoryId">
+                        <option value="0">All Aisles (Categories)</option>
+                        @foreach (var cat in _categories)
+                        {
+                            <option value="@cat.Id">@cat.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <div class="form-check form-switch">
+                        <InputCheckbox id="onlyPromos" class="form-check-input" @bind-Value="_onlyPromotions" />
+                        <label for="onlyPromos" class="form-check-label fw-semibold text-danger">
+                            Promotions Only
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Products Grid -->
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading catalog...</span>
+            </div>
+            <p class="text-muted mt-3">Loading products...</p>
+        </div>
+    }
+    else if (!FilteredProducts.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-0">No products match your filter criteria.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
+            @foreach (var product in FilteredProducts)
+            {
+                bool isPackSelected = IsPackSelected(product);
+                int currentStock = GetMaxSelectableQuantity(product);
+                int selectedQty = currentStock > 0 ? GetSelectedQuantity(product.Id) : 0;
+                int remainingStock = Math.Max(0, currentStock - selectedQty);
+                string stockUnitWord = isPackSelected ? "packs" : "units";
+
+                <div class="col">
+                    <div class="card h-100 shadow-sm border-0 rounded-3 position-relative">
+
+                        <!-- Promo Badge -->
+                        @if (product.ActivePromotion != null)
+                        {
+                            <span class="badge bg-danger position-absolute top-0 start-0 m-2 shadow-sm">
+                                -@product.ActivePromotion.DiscountPercentage.ToString("0.##")% • @product.ActivePromotion.Title
+                            </span>
+                        }
+
+                        <!-- Nutri-Score Badge -->
+                        @if (product.NutriScore != NutriScore.None)
+                        {
+                            <span class="badge @GetNutriScoreBadgeClass(product.NutriScore) position-absolute top-0 end-0 m-2 shadow-sm">
+                                Nutri-Score @product.NutriScore
+                            </span>
+                        }
+
+                        <!-- Product Image -->
+                        <div class="ratio ratio-4x3 bg-light rounded-top overflow-hidden position-relative">
+                            @if (!string.IsNullOrEmpty(product.ImageUrl))
+                            {
+                                <img src="@product.ImageUrl"
+                                     class="card-img-top object-fit-cover @(remainingStock <= 0 ? "opacity-50" : "")"
+                                     alt="@product.Name" />
+                            }
+                            else
+                            {
+                                <div class="d-flex align-items-center justify-content-center text-muted">
+                                    <i class="bi bi-basket fs-1"></i>
+                                </div>
+                            }
+
+                            @if (remainingStock <= 0)
+                            {
+                                <div class="position-absolute top-50 start-50 translate-middle w-100 text-center">
+                                    <span class="badge bg-danger fs-6 px-3 py-2 shadow">Out of Stock</span>
+                                </div>
+                            }
+                        </div>
+
+
+                        <!-- Card Body -->
+                        <div class="card-body d-flex flex-column">
+                            <div class="text-muted small mb-1">@product.CategoryName</div>
+                            <h6 class="card-title fw-bold mb-1">@product.Name</h6>
+                            @if (!string.IsNullOrWhiteSpace(product.Brand))
+                            {
+                                <div class="text-muted small mb-2">@product.Brand</div>
+                            }
+
+                            <!-- Unit vs Pack Selector (if both options exist) -->
+                            @if (product.IsSoldByUnit && product.HasPackOption && product.PackPrice.HasValue)
+                            {
+                                <div class="btn-group btn-group-sm w-100 mb-3" role="group">
+                                    <button type="button"
+                                            class="btn @(!isPackSelected ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => SetPackSelection(product, false)">
+                                        Unit (@product.UnitLabel)
+                                    </button>
+                                    <button type="button"
+                                            class="btn @(isPackSelected ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => SetPackSelection(product, true)">
+                                        @(product.PackLabel ?? $"Pack of {product.PackQuantity}")
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="small text-muted mb-3">
+                                    @(isPackSelected
+                                        ? (product.PackLabel ?? $"Pack of {product.PackQuantity}")
+                                        : product.UnitLabel)
+                                </div>
+                            }
+
+                            <!-- Stock Availability -->
+                            <div class="small px-3 pt-2">
+                                @if (currentStock <= 0 || remainingStock <= 0)
+                                {
+                                    <span class="text-danger fw-semibold"><i class="bi bi-x-circle me-1"></i>Out of stock</span>
+                                }
+                                else if (remainingStock <= 10)
+                                {
+                                    <span class="text-warning text-dark fw-semibold"><i class="bi bi-exclamation-circle me-1"></i>Only @remainingStock @stockUnitWord left</span>
+                                }
+                                else
+                                {
+                                    <span class="text-success"><i class="bi bi-check-circle me-1"></i>@remainingStock @stockUnitWord available</span>
+                                }
+                            </div>
+
+
+                            <!-- Price Display -->
+                            <div class="mt-auto">
+                                @if (isPackSelected && product.PackPrice.HasValue)
+                                {
+                                    @if (product.ActivePromotion != null && product.EffectivePackPrice.HasValue)
+                                    {
+                                        <span class="text-muted text-decoration-line-through small me-1">@($"{product.PackPrice.Value:0.00} €")</span>
+                                        <span class="fw-bold fs-5 text-danger">@($"{product.EffectivePackPrice.Value:0.00} €")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-bold fs-5 text-primary">@($"{product.PackPrice.Value:0.00} €")</span>
+                                    }
+                                }
+                                else
+                                {
+                                    @if (product.ActivePromotion != null)
+                                    {
+                                        <span class="text-muted text-decoration-line-through small me-1">@($"{product.UnitPrice:0.00} €")</span>
+                                        <span class="fw-bold fs-5 text-danger">@($"{product.EffectiveUnitPrice:0.00} €")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="fw-bold fs-5 text-primary">@($"{product.UnitPrice:0.00} €")</span>
+                                    }
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Card Footer: Selection restricted to logged-in Customers -->
+                        <div class="card-footer bg-white border-top-0 pt-0 pb-3 px-3">
+                            <AuthorizeView>
+                                <Authorized>
+                                    @{
+                                        int maxSelectable = GetMaxSelectableQuantity(product);
+                                    }
+
+                                    @if (maxSelectable <= 0)
+                                    {
+                                        <button type="button" class="btn btn-secondary btn-sm w-100" disabled>
+                                            @(product.StockQuantity <= 0 ? "Out of Stock" : "Insufficient Stock for Pack")
+                                        </button>
+                                    }
+                                    else if (context.User.IsInRole("Admin"))
+                                    {
+                                        <a href="/admin/products" class="btn btn-outline-secondary btn-sm w-100">
+                                            Manage in Admin
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <div class="d-flex gap-2">
+                                            <div class="input-group input-group-sm" style="width: 105px;">
+                                                <button type="button"
+                                                        class="btn btn-outline-secondary"
+                                                        disabled="@(selectedQty <= 1)"
+                                                        @onclick="() => DecrementQuantity(product.Id)">
+                                                    -
+                                                </button>
+                                                <input type="text" class="form-control text-center fw-semibold" value="@selectedQty" readonly />
+                                                <button type="button"
+                                                        class="btn btn-outline-secondary"
+                                                        disabled="@(selectedQty >= maxSelectable)"
+                                                        @onclick="() => IncrementQuantity(product)">
+                                                    +
+                                                </button>
+                                            </div>
+                                            <button type="button"
+                                                    class="btn btn-primary btn-sm fw-semibold flex-grow-1"
+                                                    @onclick="() => AddToCartAsync(product)">
+                                                <i class="bi bi-cart-plus me-1"></i>Add
+                                            </button>
+                                        </div>
+                                    }
+
+                                </Authorized>
+                                <NotAuthorized>
+                                    <a href="/login" class="btn btn-outline-primary btn-sm w-100">
+                                        Sign in to order
+                                    </a>
+                                </NotAuthorized>
+                            </AuthorizeView>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<CategoryDto> _categories = new();
+    private List<ProductDto> _products = new();
+    private readonly Dictionary<int, bool> _packSelections = new();
+    private readonly Dictionary<int, int> _quantities = new();
+
+    private string _searchTerm = string.Empty;
+    private int _selectedCategoryId;
+    private bool _onlyPromotions;
+    private bool _isLoading = true;
+
+    private IEnumerable<ProductDto> FilteredProducts => _products
+        .Where(p => _selectedCategoryId == 0 || p.CategoryId == _selectedCategoryId)
+        .Where(p => !_onlyPromotions || p.ActivePromotion != null)
+        .Where(p => string.IsNullOrWhiteSpace(_searchTerm)
+            || p.Name.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrEmpty(p.Brand) && p.Brand.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCatalogAsync();
+    }
+
+    private async Task LoadCatalogAsync()
+    {
+        _isLoading = true;
+
+        try
+        {
+            var categories = await ClientCategoryService.GetAllAsync(onlyActive: true);
+            _categories = categories.ToList();
+
+            var products = await ClientProductService.GetAllAsync(onlyAvailable: true);
+            _products = products.ToList();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Failed to load catalog: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private bool IsPackSelected(ProductDto product)
+    {
+        if (_packSelections.TryGetValue(product.Id, out bool isPack))
+            return isPack;
+
+        if (!product.IsSoldByUnit && product.HasPackOption)
+            return true;
+
+        return false;
+    }
+
+
+
+    private void SetPackSelection(int productId, bool isPack)
+    {
+        _packSelections[productId] = isPack;
+    }
+
+    private int GetSelectedQuantity(int productId)
+    {
+        return _quantities.TryGetValue(productId, out int qty) ? qty : 1;
+    }
+
+    private void IncrementQuantity(int productId)
+    {
+        int current = GetSelectedQuantity(productId);
+        _quantities[productId] = current + 1;
+    }
+
+    private void DecrementQuantity(int productId)
+    {
+        int current = GetSelectedQuantity(productId);
+        if (current > 1)
+        {
+            _quantities[productId] = current - 1;
+        }
+    }
+
+    private Task AddToCartAsync(ProductDto product)
+    {
+        bool isPack = IsPackSelected(product);
+        int quantity = GetSelectedQuantity(product.Id);
+        string formatLabel = isPack ? (product.PackLabel ?? $"Pack of {product.PackQuantity}") : product.UnitLabel;
+
+        // CartService integration will be plugged here in the next step
+        ToastService.ShowSuccess($"Added {quantity} x {product.Name} ({formatLabel}) to your cart.");
+        _quantities[product.Id] = 1;
+
+        return Task.CompletedTask;
+    }
+
+    private int GetMaxSelectableQuantity(ProductDto product)
+    {
+        if (IsPackSelected(product))
+        {
+            return product.PackStockQuantity ?? 0;
+        }
+
+        return product.StockQuantity;
+    }
+
+
+    private void SetPackSelection(ProductDto product, bool isPack)
+    {
+        _packSelections[product.Id] = isPack;
+
+        int maxAllowed = GetMaxSelectableQuantity(product);
+        int current = GetSelectedQuantity(product.Id);
+
+        if (maxAllowed > 0 && current > maxAllowed)
+        {
+            _quantities[product.Id] = maxAllowed;
+        }
+        else if (maxAllowed <= 0)
+        {
+            _quantities[product.Id] = 1;
+        }
+    }
+
+
+    private void IncrementQuantity(ProductDto product)
+    {
+        int maxAllowed = GetMaxSelectableQuantity(product);
+        int current = GetSelectedQuantity(product.Id);
+
+        if (current < maxAllowed)
+        {
+            _quantities[product.Id] = current + 1;
+        }
+    }
+
+
+    private static string GetNutriScoreBadgeClass(NutriScore score) => score switch
+    {
+        NutriScore.A => "bg-success",
+        NutriScore.B => "bg-info text-dark",
+        NutriScore.C => "bg-warning text-dark",
+        NutriScore.D => "bg-danger opacity-75",
+        NutriScore.E => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

@@ -27,6 +27,7 @@ namespace BL_E_Order_Auto.Shared.DTOs.Product
         public int? PackQuantity { get; set; }
         public decimal? PackPrice { get; set; }
         public string? PackLabel { get; set; }
+        public int? PackStockQuantity { get; set; }
 
         public int StockQuantity { get; set; }
         public bool IsAvailable { get; set; }
