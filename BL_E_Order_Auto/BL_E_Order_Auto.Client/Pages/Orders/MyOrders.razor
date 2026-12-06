@@ -1,0 +1,139 @@
+﻿@page "/my-orders"
+@attribute [Authorize(Roles = "Customer")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>My Orders - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">My Orders</h2>
+            <p class="text-muted small mb-0">Track your Collect & Go orders and view past receipts</p>
+        </div>
+        <a href="/" class="btn btn-outline-primary btn-sm fw-semibold">
+            <i class="bi bi-basket me-1"></i>New Order
+        </a>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (!_orders.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-3">You haven't placed any orders yet.</p>
+                <a href="/" class="btn btn-primary fw-semibold">Start Shopping</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var order in _orders)
+            {
+                <div class="card shadow-sm border-0 rounded-3">
+                    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div>
+                            <span class="fw-bold text-primary me-2">@order.OrderNumber</span>
+                            <span class="text-muted small">Placed on @order.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy HH:mm")</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge @(order.IsPaid ? "bg-success" : "bg-warning text-dark")">
+                                @(order.IsPaid ? "Paid" : "Unpaid")
+                            </span>
+                            <span class="badge @GetStatusBadgeClass(order.Status)">
+                                @FormatStatus(order.Status)
+                            </span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="row g-3 mb-3 pb-3 border-bottom small">
+                            <div class="col-md-5">
+                                <div class="text-muted">Collection Point</div>
+                                <div class="fw-semibold">@order.PickupStoreName</div>
+                            </div>
+                            <div class="col-md-4">
+                                <div class="text-muted">Pickup Slot</div>
+                                <div class="fw-semibold">@order.PickupDate.ToString("MMM dd, yyyy") • @order.PickupTimeRange</div>
+                            </div>
+                            <div class="col-md-3 text-md-end">
+                                <div class="text-muted">Total (incl. VAT)</div>
+                                <div class="fw-bold fs-5 text-primary">@($"{order.GrandTotalInclVat:0.00} €")</div>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive">
+                            <table class="table table-sm table-borderless mb-0 small">
+                                <thead class="text-muted">
+                                    <tr>
+                                        <th>Item</th>
+                                        <th>Format</th>
+                                        <th class="text-center">Qty</th>
+                                        <th class="text-end">Unit Price</th>
+                                        <th class="text-end">Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in order.Items)
+                                    {
+                                        <tr>
+                                            <td class="fw-semibold">@item.ProductName</td>
+                                            <td class="text-muted">@item.FormatLabel</td>
+                                            <td class="text-center">@item.Quantity</td>
+                                            <td class="text-end">@($"{item.UnitPriceInclVat:0.00} €")</td>
+                                            <td class="text-end fw-semibold">@($"{item.LineTotalInclVat:0.00} €")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+</div>
+
+@code {
+    private List<OrderDto> _orders = new();
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await ClientOrderService.GetMyOrdersAsync();
+            _orders = result.ToList();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Failed to load orders: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private static string GetStatusBadgeClass(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "bg-secondary",
+        OrderStatus.Preparing => "bg-info text-dark",
+        OrderStatus.ReadyForPickup => "bg-primary",
+        OrderStatus.Completed => "bg-success",
+        OrderStatus.Cancelled => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private static string FormatStatus(OrderStatus status) => status switch
+    {
+        OrderStatus.ReadyForPickup => "Ready for Pickup",
+        _ => status.ToString()
+    };
+}

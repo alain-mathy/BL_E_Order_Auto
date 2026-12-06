@@ -17,6 +17,10 @@ namespace BL_E_Order_Auto.Data
         public DbSet<Promotion> Promotions => Set<Promotion>();
         public DbSet<Cart> Carts => Set<Cart>();
         public DbSet<CartItem> CartItems => Set<CartItem>();
+        public DbSet<Order> Orders => Set<Order>();
+        public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+        public DbSet<PickupPoint> PickupPoints => Set<PickupPoint>();
+        public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

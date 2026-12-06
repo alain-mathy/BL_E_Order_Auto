@@ -43,6 +43,8 @@ builder.Services.AddScoped<IProductService, ServerProductService>();
 builder.Services.AddScoped<IPromotionService, ServerPromotionService>();
 builder.Services.AddScoped<IImageUploadService, ServerCloudinaryImageUploadService>();
 builder.Services.AddScoped<ICartService, ServerCartService>();
+builder.Services.AddScoped<IOrderService, ServerOrderService>();
+builder.Services.AddScoped<IPickupPointService, ServerPickupPointService>();
 
 builder.Services.AddScoped<ToastService>();
 

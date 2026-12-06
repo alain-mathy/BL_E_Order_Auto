@@ -9,6 +9,8 @@
 @using BL_E_Order_Auto.Shared.DTOs.Product
 @using BL_E_Order_Auto.Shared.DTOs.Promotion
 @using BL_E_Order_Auto.Shared.DTOs.Cart
+@using BL_E_Order_Auto.Shared.DTOs.Orders
+@using BL_E_Order_Auto.Shared.DTOs.PickupPoints
 @using BL_E_Order_Auto.Shared.Enums
 @using BL_E_Order_Auto.Shared.Interfaces
 @using Microsoft.AspNetCore.Authorization
@@ -28,7 +30,8 @@
 @inject IProductService ClientProductService
 @inject IPromotionService ClientPromotionService
 @inject ICartService ClientCartService
-@* @inject ClientCartService CartService *@
+@inject IOrderService ClientOrderService
+@inject IPickupPointService ClientPickupPointService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthStateProvider

@@ -1,0 +1,53 @@
+﻿@page "/checkout/cancel"
+@attribute [Authorize(Roles = "Customer")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@inject IOrderService OrderService
+
+<PageTitle>Payment Cancelled - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card shadow border-0 rounded-3">
+                <div class="card-body p-4 p-md-5 text-center">
+                    @if (_isCancelling)
+                    {
+                        <div class="spinner-border text-primary mb-3" role="status"></div>
+                        <h5 class="fw-bold">Cancelling your pending order...</h5>
+                        <p class="text-muted small mb-0">Restoring reserved stock items.</p>
+                    }
+                    else
+                    {
+                        <i class="bi bi-x-circle-fill text-danger display-3 mb-3 d-block"></i>
+                        <h3 class="fw-bold text-danger mb-2">Payment Cancelled</h3>
+                        <p class="text-muted mb-4">
+                            Your Stripe payment was cancelled. No charge has been made and any reserved stock has been released.
+                        </p>
+
+                        <div class="d-flex justify-content-center gap-2">
+                            <a href="/" class="btn btn-primary fw-semibold">Return to Store</a>
+                            <a href="/my-orders" class="btn btn-outline-secondary fw-semibold">View My Orders</a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "orderId")]
+    public int OrderId { get; set; }
+
+    private bool _isCancelling = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (OrderId > 0)
+        {
+            await OrderService.CancelUnpaidOrderAsync(OrderId);
+        }
+
+        _isCancelling = false;
+    }
+}

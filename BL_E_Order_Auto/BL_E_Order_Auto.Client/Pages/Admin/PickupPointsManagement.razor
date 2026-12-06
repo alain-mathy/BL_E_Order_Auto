@@ -1,0 +1,377 @@
+﻿@page "/admin/pickup-points"
+
+@attribute [Authorize(Roles = "Admin")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Pickup Points Management - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Pickup Points Management</h2>
+            <p class="text-muted small mb-0">Manage Collect & Go collection stores and opening hours</p>
+        </div>
+        <button type="button" class="btn btn-primary fw-semibold shadow-sm" @onclick="OpenCreateModal">
+            <i class="bi bi-plus-lg me-1"></i>New Pickup Point
+        </button>
+    </div>
+
+    <div class="card shadow-sm border-0 rounded-3 mb-4">
+        <div class="card-body p-3">
+            <input type="text"
+                   class="form-control"
+                   placeholder="Search by store name, city, or postal code..."
+                   @bind="_searchTerm"
+                   @bind:event="oninput" />
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (!FilteredPickupPoints.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-0">No pickup points found.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow border-0 rounded-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Store Name</th>
+                            <th>Address</th>
+                            <th>Opening Hours</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var point in FilteredPickupPoints)
+                        {
+                            <tr>
+                                <td class="ps-4 fw-semibold">@point.Name</td>
+                                <td class="small">@point.StreetAddress, @point.PostalCode @point.City</td>
+                                <td class="small">
+                                    @if (point.TimeSlots.Any())
+                                    {
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @foreach (var slot in point.TimeSlots)
+                                            {
+                                                <span class="badge bg-light text-dark border">@slot.TimeRange</span>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-danger small">No slots configured</span>
+                                    }
+                                </td>
+                                <td>
+                                    <span class="badge @(point.IsActive ? "bg-success" : "bg-secondary")">
+                                        @(point.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <button type="button" class="btn btn-outline-primary btn-sm me-1" @onclick="() => OpenEditModal(point)">Edit</button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => PromptDelete(point)">Delete</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+</div>
+
+@if (_showFormModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-primary">
+                        @(_editingId.HasValue ? "Edit Pickup Point" : "New Pickup Point")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseFormModal" aria-label="Close"></button>
+                </div>
+                <EditForm Model="_formModel" OnValidSubmit="HandleSaveAsync" FormName="PickupPointForm">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Store Name</label>
+                            <InputText class="form-control" placeholder="e.g. Collect & Go Namur" @bind-Value="_formModel.Name" />
+                            <ValidationMessage For="() => _formModel.Name" class="text-danger small mt-1" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Street Address</label>
+                            <InputText class="form-control" placeholder="e.g. Chaussée de Louvain 45" @bind-Value="_formModel.StreetAddress" />
+                            <ValidationMessage For="() => _formModel.StreetAddress" class="text-danger small mt-1" />
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label fw-semibold">Postal Code</label>
+                                <InputText class="form-control" placeholder="e.g. 5000" @bind-Value="_formModel.PostalCode" />
+                                <ValidationMessage For="() => _formModel.PostalCode" class="text-danger small mt-1" />
+                            </div>
+                            <div class="col-md-8">
+                                <label class="form-label fw-semibold">City</label>
+                                <InputText class="form-control" placeholder="e.g. Namur" @bind-Value="_formModel.City" />
+                                <ValidationMessage For="() => _formModel.City" class="text-danger small mt-1" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Opening Hours</label>
+                            <InputText class="form-control" @bind-Value="_formModel.OpeningHours" />
+                        </div>
+                        <div class="form-check form-switch">
+                            <InputCheckbox id="ppActive" class="form-check-input" @bind-Value="_formModel.IsActive" />
+                            <label for="ppActive" class="form-check-label fw-semibold">Active (available at checkout)</label>
+                        </div>
+                    </div>
+                    @if (_editingId.HasValue)
+                    {
+                        <div class="mt-4 pt-3 border-top">
+                            <h6 class="fw-bold mb-2">Pickup Time Slots for this Store</h6>
+
+                            <div class="row g-2 mb-3 align-items-end">
+                                <div class="col-md-4">
+                                    <label class="form-label small text-muted mb-1">Start</label>
+                                    <input type="time" class="form-control form-control-sm" @bind="_slotStartTime" />
+                                </div>
+                                <div class="col-md-4">
+                                    <label class="form-label small text-muted mb-1">End</label>
+                                    <input type="time" class="form-control form-control-sm" @bind="_slotEndTime" />
+                                </div>
+                                <div class="col-md-4 d-grid">
+                                    <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" @onclick="HandleAddTimeSlotAsync">
+                                        + Add Slot
+                                    </button>
+                                </div>
+                            </div>
+
+
+                            @if (_currentEditingSlots.Any())
+                            {
+                                <ul class="list-group list-group-flush border rounded">
+                                    @foreach (var slot in _currentEditingSlots)
+                                    {
+                                        <li class="list-group-item d-flex justify-content-between align-items-center py-2 small">
+                                            <span><strong>@slot.TimeRange</strong> (max @slot.MaxOrders orders)</span>
+                                            <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" @onclick="() => HandleDeleteTimeSlotAsync(slot.Id)">
+                                                Remove
+                                            </button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            else
+                            {
+                                <p class="text-muted small mb-0">No time slots added yet.</p>
+                            }
+                        </div>
+                    }
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="CloseFormModal" disabled="@_isSaving">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold" disabled="@_isSaving">
+                            @(_isSaving ? "Saving..." : "Save Pickup Point")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_pointToDelete != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-danger">Confirm Deletion</h5>
+                    <button type="button" class="btn-close" @onclick="() => _pointToDelete = null" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">Are you sure you want to delete <strong>@_pointToDelete.Name</strong>?</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _pointToDelete = null" disabled="@_isDeleting">Cancel</button>
+                    <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" disabled="@_isDeleting">
+                        @(_isDeleting ? "Deleting..." : "Delete")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PickupPointDto> _pickupPoints = new();
+    private UpdatePickupPointDto _formModel = new();
+    private PickupPointDto? _pointToDelete;
+    private int? _editingId;
+    private string _searchTerm = string.Empty;
+    private bool _isLoading = true;
+    private bool _showFormModal;
+    private bool _isSaving;
+    private bool _isDeleting;
+
+    private IEnumerable<PickupPointDto> FilteredPickupPoints => _pickupPoints
+        .Where(pp => string.IsNullOrWhiteSpace(_searchTerm)
+            || pp.Name.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || pp.City.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase)
+            || pp.PostalCode.Contains(_searchTerm, StringComparison.OrdinalIgnoreCase));
+
+    private List<TimeSlotDto> _currentEditingSlots = new();
+    private string _newSlotRange = string.Empty;
+    private int _newSlotMaxOrders = 15;
+    private TimeOnly _slotStartTime = new(8, 30);
+    private TimeOnly _slotEndTime = new(9, 30);
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            var result = await ClientPickupPointService.GetAllAsync();
+            _pickupPoints = result.ToList();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void OpenCreateModal()
+    {
+        _editingId = null;
+        _formModel = new UpdatePickupPointDto { IsActive = true };
+        _showFormModal = true;
+    }
+
+    private void OpenEditModal(PickupPointDto point)
+    {
+        _editingId = point.Id;
+        _formModel = new UpdatePickupPointDto
+        {
+            Name = point.Name,
+            StreetAddress = point.StreetAddress,
+            PostalCode = point.PostalCode,
+            City = point.City,
+            OpeningHours = point.OpeningHours,
+            IsActive = point.IsActive
+        };
+        _currentEditingSlots = point.TimeSlots.OrderBy(s => s.TimeRange).ToList();
+
+        _showFormModal = true;
+    }
+    private void CloseFormModal()
+    {
+        _showFormModal = false;
+        _editingId = null;
+    }
+    private async Task HandleSaveAsync()
+    {
+        _isSaving = true;
+        try
+        {
+            if (_editingId.HasValue)
+            {
+                if (await ClientPickupPointService.UpdateAsync(_editingId.Value, _formModel))
+                {
+                    ToastService.ShowSuccess("Pickup point updated successfully.");
+                    CloseFormModal();
+                    await LoadDataAsync();
+                }
+            }
+            else if (await ClientPickupPointService.CreateAsync(_formModel) != null)
+            {
+                ToastService.ShowSuccess("Pickup point created successfully.");
+                CloseFormModal();
+                await LoadDataAsync();
+            }
+        }
+        finally
+        {
+            _isSaving = false;
+        }
+    }
+    private void PromptDelete(PickupPointDto point) => _pointToDelete = point;
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_pointToDelete == null) return;
+        _isDeleting = true;
+        try
+        {
+            if (await ClientPickupPointService.DeleteAsync(_pointToDelete.Id))
+            {
+                ToastService.ShowSuccess("Pickup point deleted successfully.");
+                _pickupPoints.Remove(_pointToDelete);
+                _pointToDelete = null;
+            }
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    private async Task HandleAddTimeSlotAsync()
+    {
+        if (!_editingId.HasValue)
+            return;
+
+        if (_slotEndTime <= _slotStartTime)
+        {
+            ToastService.ShowError("End time must be after start time.");
+            return;
+        }
+
+        string range = $"{_slotStartTime:HH\\:mm} - {_slotEndTime:HH\\:mm}";
+
+        var created = await ClientPickupPointService.AddTimeSlotAsync(new CreateTimeSlotDto
+        {
+            PickupPointId = _editingId.Value,
+            TimeRange = range,
+            MaxOrders = _newSlotMaxOrders,
+            IsActive = true
+        });
+
+        if (created != null)
+        {
+            _currentEditingSlots.Add(created);
+            _currentEditingSlots = _currentEditingSlots.OrderBy(s => s.TimeRange).ToList();
+            ToastService.ShowSuccess($"Time slot {range} added.");
+            await LoadDataAsync();
+        }
+        else
+        {
+            ToastService.ShowError("Unable to add time slot (duplicate or invalid).");
+        }
+    }
+
+    private async Task HandleDeleteTimeSlotAsync(int slotId)
+    {
+        if (await ClientPickupPointService.DeleteTimeSlotAsync(slotId))
+        {
+            _currentEditingSlots.RemoveAll(s => s.Id == slotId);
+            ToastService.ShowSuccess("Time slot removed.");
+            await LoadDataAsync();
+        }
+    }
+}

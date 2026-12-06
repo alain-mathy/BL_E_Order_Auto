@@ -27,7 +27,8 @@ builder.Services.AddScoped<IPromotionService, ClientPromotionService>();
 builder.Services.AddScoped<IImageUploadService, ClientCloudinaryImageUploadService>();
 builder.Services.AddScoped<ClientCartService>();
 builder.Services.AddScoped<ICartService>(sp => sp.GetRequiredService<ClientCartService>());
-
+builder.Services.AddScoped<IOrderService, ClientOrderService>();
+builder.Services.AddScoped<IPickupPointService, ClientPickupPointService>();
 
 builder.Services.AddScoped<ToastService>();
 

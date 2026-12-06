@@ -1,0 +1,78 @@
+﻿using BL_E_Order_Auto.Shared.DTOs.Orders;
+using BL_E_Order_Auto.Shared.Enums;
+using BL_E_Order_Auto.Shared.Interfaces;
+using System.Net.Http.Json;
+
+namespace BL_E_Order_Auto.Client.Services
+{
+    public class ClientOrderService : IOrderService
+    {
+        private readonly HttpClient _httpClient;
+
+        public ClientOrderService(HttpClient httpClient)
+        {
+            _httpClient = httpClient;
+        }
+
+        public async Task<OrderDto?> PlaceOrderAsync(CreateOrderDto dto)
+        {
+            var response = await _httpClient.PostAsJsonAsync("api/orders", dto);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await response.Content.ReadFromJsonAsync<OrderDto>();
+        }
+
+        public async Task<StripeCheckoutSessionResponseDto?> CreateStripeCheckoutSessionAsync(CreateOrderDto dto)
+        {
+            var response = await _httpClient.PostAsJsonAsync("api/orders/checkout/stripe", dto);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await response.Content.ReadFromJsonAsync<StripeCheckoutSessionResponseDto>();
+        }
+
+        public async Task<OrderDto?> ConfirmStripePaymentAsync(string sessionId)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/checkout/stripe/confirm?sessionId={Uri.EscapeDataString(sessionId)}", null);
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await response.Content.ReadFromJsonAsync<OrderDto>();
+        }
+
+        public async Task<IEnumerable<OrderDto>> GetMyOrdersAsync()
+        {
+            return await _httpClient.GetFromJsonAsync<IEnumerable<OrderDto>>("api/orders/my")
+                   ?? Enumerable.Empty<OrderDto>();
+        }
+
+        public async Task<IEnumerable<OrderDto>> GetAllOrdersAsync()
+        {
+            return await _httpClient.GetFromJsonAsync<IEnumerable<OrderDto>>("api/orders")
+                   ?? Enumerable.Empty<OrderDto>();
+        }
+
+        public async Task<OrderDto?> GetOrderByIdAsync(int id)
+        {
+            var response = await _httpClient.GetAsync($"api/orders/{id}");
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await response.Content.ReadFromJsonAsync<OrderDto>();
+        }
+
+        public async Task<bool> UpdateOrderStatusAsync(int id, OrderStatus status)
+        {
+            var response = await _httpClient.PutAsJsonAsync($"api/orders/{id}/status", new UpdateOrderStatusDto { Status = status });
+            return response.IsSuccessStatusCode;
+        }
+
+        public async Task<bool> CancelUnpaidOrderAsync(int orderId)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/checkout/stripe/cancel?orderId={orderId}", null);
+            return response.IsSuccessStatusCode;
+        }
+
+    }
+}

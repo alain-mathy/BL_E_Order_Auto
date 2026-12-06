@@ -1,0 +1,70 @@
+﻿@page "/checkout/success"
+@attribute [Authorize(Roles = "Customer")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Order Confirmed - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card shadow border-0 rounded-3">
+                <div class="card-body p-4 p-md-5 text-center">
+                    @if (_isVerifying)
+                    {
+                        <div class="spinner-border text-primary mb-3" role="status"></div>
+                        <h5 class="fw-bold">Verifying your Stripe payment...</h5>
+                        <p class="text-muted small mb-0">Please wait a moment while we confirm your order.</p>
+                    }
+                    else if (_confirmedOrder != null)
+                    {
+                        <i class="bi bi-check-circle-fill text-success display-3 mb-3 d-block"></i>
+                        <h3 class="fw-bold text-success mb-2">Payment Confirmed!</h3>
+                        <p class="text-muted mb-4">
+                            Thank you! Your Collect & Go order <strong>@_confirmedOrder.OrderNumber</strong> has been received.
+                        </p>
+
+                        <div class="bg-light rounded-3 p-3 text-start mb-4 border">
+                            <div class="small mb-1"><strong>Pickup Store:</strong> @_confirmedOrder.PickupStoreName</div>
+                            <div class="small mb-1"><strong>Pickup Date:</strong> @_confirmedOrder.PickupDate.ToString("dddd, MMM dd, yyyy")</div>
+                            <div class="small mb-1"><strong>Time Slot:</strong> @_confirmedOrder.PickupTimeRange</div>
+                            <div class="small mb-0"><strong>Total Paid:</strong> @($"{_confirmedOrder.GrandTotalInclVat:0.00} €")</div>
+                        </div>
+
+                        <div class="d-flex justify-content-center gap-2">
+                            <a href="/my-orders" class="btn btn-primary fw-semibold">View My Orders</a>
+                            <a href="/" class="btn btn-outline-secondary fw-semibold">Back to Store</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <i class="bi bi-exclamation-triangle-fill text-warning display-3 mb-3 d-block"></i>
+                        <h4 class="fw-bold mb-2">Payment Verification Issue</h4>
+                        <p class="text-muted mb-4">
+                            We could not confirm your payment session automatically. Check your order status in My Orders.
+                        </p>
+                        <a href="/my-orders" class="btn btn-primary fw-semibold">Go to My Orders</a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "session_id")]
+    public string? SessionId { get; set; }
+
+    private OrderDto? _confirmedOrder;
+    private bool _isVerifying = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(SessionId))
+        {
+            _confirmedOrder = await ClientOrderService.ConfirmStripePaymentAsync(SessionId);
+            await ClientCartService.GetCurrentCartAsync(); // Refresh badge counter to 0
+        }
+
+        _isVerifying = false;
+    }
+}

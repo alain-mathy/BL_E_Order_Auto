@@ -1,0 +1,273 @@
+﻿@page "/checkout"
+
+@attribute [Authorize(Roles = "Customer")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Checkout - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Checkout & Pickup Slot</h2>
+            <p class="text-muted small mb-0">Select your Collect & Go pickup point and proceed to Stripe payment</p>
+        </div>
+        <a href="/cart" class="btn btn-outline-secondary btn-sm fw-semibold">
+            <i class="bi bi-arrow-left me-1"></i>Back to Cart
+        </a>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else if (!_cart.Items.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-3">Your cart is empty.</p>
+                <a href="/" class="btn btn-primary fw-semibold">Return to Catalog</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <EditForm Model="_orderModel" OnValidSubmit="HandleStripeCheckoutAsync" FormName="CheckoutForm">
+            <DataAnnotationsValidator />
+
+            <div class="row g-4">
+
+                <!-- Left Column: Pickup Point & Slot Form -->
+                <div class="col-lg-7">
+                    <div class="card shadow-sm border-0 rounded-3">
+                        <div class="card-body p-4">
+                            <h5 class="fw-bold mb-3">1. Collection Details</h5>
+
+                            <!-- Collect & Go Pickup Point -->
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Collect & Go Pickup Point</label>
+                                <select class="form-select" value="@_orderModel.PickupStoreName" @onchange="OnPickupStoreChanged">
+                                    <option value="">-- Select a Pickup Store --</option>
+                                    @foreach (var point in _pickupPoints)
+                                    {
+                                        <option value="@point.DisplayLabel">@point.DisplayLabel</option>
+                                    }
+                                </select>
+                                <ValidationMessage For="() => _orderModel.PickupStoreName" class="text-danger small mt-1" />
+                            </div>
+
+                            <!-- Pickup Date & Time Slot -->
+                            @if (!string.IsNullOrEmpty(_orderModel.PickupStoreName))
+                            {
+                                <!-- Visual 7-Day Pickup Calendar -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">2. Select Pickup Day</label>
+                                    <div class="d-flex gap-2 overflow-auto pb-2">
+                                        @foreach (var day in _upcomingDays)
+                                        {
+                                            bool isSelectedDay = _orderModel.PickupDate.Date == day.Date;
+                                            bool isSunday = day.DayOfWeek == DayOfWeek.Sunday;
+
+                                            <button type="button"
+                                                    class="btn @(isSelectedDay ? "btn-primary" : "btn-outline-secondary") flex-shrink-0 text-center px-3 py-2"
+                                                    style="min-width: 92px;"
+                                                    disabled="@isSunday"
+                                                    @onclick="() => SelectPickupDay(day)">
+                                                <div class="small text-uppercase fw-bold">@day.ToString("ddd")</div>
+                                                <div class="fs-5 fw-bold">@day.ToString("dd")</div>
+                                                <div class="small">@day.ToString("MMM")</div>
+                                            </button>
+                                        }
+                                    </div>
+                                    <ValidationMessage For="() => _orderModel.PickupDate" class="text-danger small mt-1" />
+                                </div>
+
+                                <!-- Visual Time Slot Grid -->
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold">3. Select Pickup Time Slot (@_orderModel.PickupDate.ToString("dddd, MMM dd"))</label>
+
+                                    @if (!_availableTimeSlots.Any())
+                                    {
+                                        <div class="alert alert-warning small mb-0">
+                                            No time slots configured for this store yet.
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="row row-cols-2 row-cols-sm-3 g-2">
+                                            @foreach (var slot in _availableTimeSlots)
+                                            {
+                                                bool isSelectedSlot = _orderModel.PickupTimeRange == slot.TimeRange;
+
+                                                <div class="col">
+                                                    <button type="button"
+                                                            class="btn @(isSelectedSlot ? "btn-primary fw-bold shadow-sm" : "btn-outline-primary") w-100 py-2"
+                                                            @onclick="() => SelectTimeSlot(slot.TimeRange)">
+                                                        <i class="bi bi-clock me-1"></i>@slot.TimeRange
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                    }
+                                    <ValidationMessage For="() => _orderModel.PickupTimeRange" class="text-danger small mt-1" />
+                                </div>
+                            }
+
+
+
+                            <!-- Customer Notes -->
+                            <div class="mb-0">
+                                <label class="form-label fw-semibold">Notes for the Store Team (optional)</label>
+                                <InputTextArea class="form-control" rows="3" placeholder="e.g., Substitutions preferences, crate instructions..." @bind-Value="_orderModel.CustomerNotes" />
+                                <ValidationMessage For="() => _orderModel.CustomerNotes" class="text-danger small mt-1" />
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Right Column: Order Recap & Stripe Button -->
+                <div class="col-lg-5">
+                    <div class="card shadow border-0 rounded-3">
+                        <div class="card-body p-4">
+                            <h5 class="fw-bold mb-3">2. Order Summary</h5>
+
+                            <ul class="list-group list-group-flush mb-3">
+                                @foreach (var item in _cart.Items)
+                                {
+                                    <li class="list-group-item px-0 d-flex justify-content-between align-items-center small">
+                                        <div>
+                                            <span class="fw-semibold">@item.Quantity x @item.ProductName</span>
+                                            <div class="text-muted">@item.FormatLabel</div>
+                                        </div>
+                                        <span class="fw-semibold">@($"{item.LineTotalInclVat:0.00} €")</span>
+                                    </li>
+                                }
+                            </ul>
+
+                            <div class="d-flex justify-content-between small text-muted mb-1">
+                                <span>Subtotal (excl. VAT)</span>
+                                <span>@($"{_cart.SubTotalExclVat:0.00} €")</span>
+                            </div>
+                            <div class="d-flex justify-content-between small text-muted mb-3 pb-3 border-bottom">
+                                <span>VAT</span>
+                                <span>@($"{_cart.TotalVat:0.00} €")</span>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center mb-4">
+                                <span class="fw-bold fs-5">Total to Pay</span>
+                                <span class="fw-bold fs-4 text-primary">@($"{_cart.GrandTotalInclVat:0.00} €")</span>
+                            </div>
+
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary btn-lg fw-bold shadow-sm" disabled="@_isProcessing">
+                                    @if (_isProcessing)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        <span>Redirecting to Stripe...</span>
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-credit-card me-2"></i>
+                                        <span>Pay with Stripe</span>
+                                    }
+                                </button>
+                            </div>
+                            <div class="text-center text-muted small mt-2">
+                                <i class="bi bi-lock-fill me-1"></i>Secured by Stripe Checkout (Card & Bancontact)
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </EditForm>
+    }
+
+</div>
+
+@code {
+    private CartDto _cart = new();
+    private CreateOrderDto _orderModel = new() { PickupDate = DateTime.Today.AddDays(1) };
+    private bool _isLoading = true;
+    private bool _isProcessing;
+    private List<PickupPointDto> _pickupPoints = new();
+    private List<TimeSlotDto> _availableTimeSlots = new();
+    private readonly List<DateTime> _upcomingDays = Enumerable.Range(0, 7)
+        .Select(offset => DateTime.Today.AddDays(offset))
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _orderModel.PickupDate = _upcomingDays.First(d => d.DayOfWeek != DayOfWeek.Sunday);
+            _cart = await ClientCartService.GetCurrentCartAsync();
+            var points = await ClientPickupPointService.GetAllAsync(onlyActive: true);
+            _pickupPoints = points.ToList();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+
+    private async Task HandleStripeCheckoutAsync()
+    {
+        if (_orderModel.PickupDate.Date < DateTime.Today)
+        {
+            ToastService.ShowError("Pickup date cannot be in the past.");
+            return;
+        }
+
+        _isProcessing = true;
+
+        try
+        {
+            var session = await ClientOrderService.CreateStripeCheckoutSessionAsync(_orderModel);
+            if (session != null && !string.IsNullOrWhiteSpace(session.CheckoutUrl))
+            {
+                // Redirect browser to Stripe hosted checkout page
+                Navigation.NavigateTo(session.CheckoutUrl, forceLoad: true);
+            }
+            else
+            {
+                ToastService.ShowError("Unable to start Stripe checkout. Please check stock availability.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Payment error: {ex.Message}");
+        }
+        finally
+        {
+            _isProcessing = false;
+        }
+    }
+
+    private void SelectPickupDay(DateTime day)
+    {
+        _orderModel.PickupDate = day.Date;
+        _orderModel.PickupTimeRange = string.Empty;
+    }
+
+    private void SelectTimeSlot(string timeRange)
+    {
+        _orderModel.PickupTimeRange = timeRange;
+    }
+
+    private void OnPickupStoreChanged(ChangeEventArgs e)
+    {
+        string selectedLabel = e.Value?.ToString() ?? string.Empty;
+        _orderModel.PickupStoreName = selectedLabel;
+        _orderModel.PickupTimeRange = string.Empty;
+
+        var store = _pickupPoints.FirstOrDefault(p => p.DisplayLabel == selectedLabel);
+        _availableTimeSlots = store?.TimeSlots.Where(ts => ts.IsActive).ToList() ?? new();
+    }
+}
