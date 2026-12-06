@@ -1,0 +1,181 @@
+﻿<div class="card h-100 shadow-sm border-0 rounded-3 position-relative">
+
+    @if (Product.ActivePromotion != null)
+    {
+        <span class="badge bg-danger position-absolute top-0 start-0 m-2 shadow-sm" style="z-index: 5;">
+            -@Product.ActivePromotion.DiscountPercentage.ToString("0.##")% • @Product.ActivePromotion.Title
+        </span>
+    }
+
+    @if (ShowWishlistButton)
+    {
+        <button type="button"
+                class="btn btn-light btn-sm rounded-circle shadow-sm position-absolute top-0 end-0 m-2 d-flex align-items-center justify-content-center"
+                style="width: 34px; height: 34px; z-index: 5;"
+                title="@(IsFavorite ? "Remove from my list" : "Add to my list")"
+                @onclick="() => OnToggleWishlist.InvokeAsync(Product)">
+            <span class="@(IsFavorite ? "text-danger fs-5" : "text-secondary fs-5")">
+                @(IsFavorite ? "♥" : "♡")
+            </span>
+        </button>
+    }
+
+    <div class="ratio ratio-4x3 bg-light rounded-top overflow-hidden position-relative">
+        @if (!string.IsNullOrEmpty(Product.ImageUrl))
+        {
+            <img src="@Product.ImageUrl"
+                 class="card-img-top object-fit-cover @(RemainingStock <= 0 ? "opacity-50" : "")"
+                 alt="@Product.Name" />
+        }
+        else
+        {
+            <div class="d-flex align-items-center justify-content-center text-muted">
+                <span>No Image</span>
+            </div>
+        }
+
+        @if (RemainingStock <= 0)
+        {
+            <div class="position-absolute top-50 start-50 translate-middle w-100 text-center">
+                <span class="badge bg-danger fs-6 px-3 py-2 shadow">Out of Stock</span>
+            </div>
+        }
+    </div>
+
+    <div class="card-body d-flex flex-column">
+        <div class="text-muted small mb-1">@Product.CategoryName</div>
+        <h6 class="card-title fw-bold mb-1">@Product.Name</h6>
+        @if (!string.IsNullOrWhiteSpace(Product.Brand))
+        {
+            <div class="text-muted small mb-2">@Product.Brand</div>
+        }
+
+        @if (Product.IsSoldByUnit && Product.HasPackOption && Product.PackPrice.HasValue)
+        {
+            <div class="btn-group btn-group-sm w-100 mb-3" role="group">
+                <button type="button"
+                        class="btn @(!_isPackSelected ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => SetPackMode(false)">
+                    Unit (@Product.UnitLabel)
+                </button>
+                <button type="button"
+                        class="btn @(_isPackSelected ? "btn-primary" : "btn-outline-primary")"
+                        @onclick="() => SetPackMode(true)">
+                    @(Product.PackLabel ?? $"Pack of {Product.PackQuantity}")
+                </button>
+            </div>
+        }
+        else
+        {
+            <div class="small text-muted mb-3">
+                @(_isPackSelected ? (Product.PackLabel ?? $"Pack of {Product.PackQuantity}") : Product.UnitLabel)
+            </div>
+        }
+
+        <div class="small mb-2">
+            @if (CurrentStock <= 0 || RemainingStock <= 0)
+            {
+                <span class="text-danger fw-semibold">Out of stock</span>
+            }
+            else if (RemainingStock <= 10)
+            {
+                <span class="text-warning text-dark fw-semibold">Only @RemainingStock @StockUnitWord left</span>
+            }
+            else
+            {
+                <span class="text-success">@RemainingStock @StockUnitWord available</span>
+            }
+        </div>
+
+        <div class="mt-auto">
+            @if (_isPackSelected && Product.PackPrice.HasValue)
+            {
+                @if (Product.ActivePromotion != null && Product.EffectivePackPrice.HasValue)
+                {
+                    <span class="text-muted text-decoration-line-through small me-1">@($"{Product.PackPrice.Value:0.00} €")</span>
+                    <span class="fw-bold fs-5 text-danger">@($"{Product.EffectivePackPrice.Value:0.00} €")</span>
+                }
+                else
+                {
+                    <span class="fw-bold fs-5 text-primary">@($"{Product.PackPrice.Value:0.00} €")</span>
+                }
+            }
+            else
+            {
+                @if (Product.ActivePromotion != null)
+                {
+                    <span class="text-muted text-decoration-line-through small me-1">@($"{Product.UnitPrice:0.00} €")</span>
+                    <span class="fw-bold fs-5 text-danger">@($"{Product.EffectiveUnitPrice:0.00} €")</span>
+                }
+                else
+                {
+                    <span class="fw-bold fs-5 text-primary">@($"{Product.UnitPrice:0.00} €")</span>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="card-footer bg-white border-top-0 pt-0 pb-3 px-3">
+        @if (CurrentStock <= 0)
+        {
+            <button type="button" class="btn btn-secondary btn-sm w-100" disabled>Out of Stock</button>
+        }
+        else
+        {
+            <div class="d-flex gap-2">
+                <div class="input-group input-group-sm" style="width: 105px;">
+                    <button type="button" class="btn btn-outline-secondary" disabled="@(_selectedQty <= 1)" @onclick="DecrementQty">-</button>
+                    <input type="text" class="form-control text-center fw-semibold" value="@_selectedQty" readonly />
+                    <button type="button" class="btn btn-outline-secondary" disabled="@(_selectedQty >= CurrentStock)" @onclick="IncrementQty">+</button>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm fw-semibold flex-grow-1" @onclick="HandleAddAsync">
+                    Add
+                </button>
+            </div>
+        }
+    </div>
+
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProductDto Product { get; set; } = default!;
+    [Parameter] public bool ShowWishlistButton { get; set; } = true;
+    [Parameter] public bool IsFavorite { get; set; }
+    [Parameter] public EventCallback<ProductDto> OnToggleWishlist { get; set; }
+    [Parameter] public EventCallback<(ProductDto Product, bool IsPack, int Quantity)> OnAddToCart { get; set; }
+
+    private bool _isPackSelected;
+    private int _selectedQty = 1;
+
+    private int CurrentStock => _isPackSelected ? (Product.PackStockQuantity ?? 0) : Product.StockQuantity;
+    private int RemainingStock => Math.Max(0, CurrentStock - (CurrentStock > 0 ? _selectedQty : 0));
+    private string StockUnitWord => _isPackSelected ? "packs" : "units";
+
+    protected override void OnInitialized()
+    {
+        if (!Product.IsSoldByUnit && Product.HasPackOption)
+            _isPackSelected = true;
+    }
+
+    private void SetPackMode(bool isPack)
+    {
+        _isPackSelected = isPack;
+        _selectedQty = 1;
+    }
+
+    private void IncrementQty()
+    {
+        if (_selectedQty < CurrentStock) _selectedQty++;
+    }
+
+    private void DecrementQty()
+    {
+        if (_selectedQty > 1) _selectedQty--;
+    }
+
+    private async Task HandleAddAsync()
+    {
+        await OnAddToCart.InvokeAsync((Product, _isPackSelected, _selectedQty));
+        _selectedQty = 1;
+    }
+}

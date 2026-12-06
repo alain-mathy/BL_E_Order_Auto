@@ -8,13 +8,34 @@
 
     <!-- Store Banner -->
     <div class="p-4 p-md-5 mb-4 rounded-3 bg-primary text-white shadow-sm">
-        <div class="row align-items-center">
-            <div class="col-lg-8">
+        <div class="row align-items-center g-3">
+            <div class="col-lg-7">
                 <h1 class="fw-bold mb-2">Welcome to Collect & Go</h1>
                 <p class="mb-0 opacity-90">
                     Order your groceries online and pick them up at your selected collection point.
                 </p>
             </div>
+
+            <AuthorizeView>
+                <Authorized>
+                    @if (!context.User.IsInRole("Admin"))
+                    {
+                        <div class="col-lg-5 d-flex justify-content-lg-end gap-2">
+                            <a href="/wishlist" class="btn btn-light text-danger fw-semibold shadow-sm d-flex align-items-center gap-2">
+                                <span>♥</span>
+                                <span>My List</span>
+                                @if (_wishlistProductIds.Count > 0)
+                                {
+                                    <span class="badge rounded-pill bg-danger text-white">@_wishlistProductIds.Count</span>
+                                }
+                            </a>
+                            <a href="/my-orders" class="btn btn-outline-light fw-semibold">
+                                My Orders
+                            </a>
+                        </div>
+                    }
+                </Authorized>
+            </AuthorizeView>
         </div>
     </div>
 
@@ -97,6 +118,25 @@
                                 Nutri-Score @product.NutriScore
                             </span>
                         }
+
+                        <AuthorizeView>
+                            <Authorized>
+                                @if (!context.User.IsInRole("Admin"))
+                                {
+                                    bool isFavorite = _wishlistProductIds.Contains(product.Id);
+                                    <button type="button"
+                                            class="btn btn-light btn-sm rounded-circle shadow-sm position-absolute top-0 end-0 m-2 d-flex align-items-center justify-content-center"
+                                            style="width: 34px; height: 34px; z-index: 5;"
+                                            title="@(isFavorite ? "Remove from my list" : "Add to my list")"
+                                            @onclick="() => ToggleWishlistAsync(product)">
+                                        <span class="@(isFavorite ? "text-danger fs-5" : "text-secondary fs-5")">
+                                            @(isFavorite ? "♥" : "♡")
+                                        </span>
+                                    </button>
+                                }
+                            </Authorized>
+                        </AuthorizeView>
+
 
                         <!-- Product Image -->
                         <div class="ratio ratio-4x3 bg-light rounded-top overflow-hidden position-relative">
@@ -273,6 +313,7 @@
     private int _selectedCategoryId;
     private bool _onlyPromotions;
     private bool _isLoading = true;
+    private HashSet<int> _wishlistProductIds = new();
 
     private IEnumerable<ProductDto> FilteredProducts => _products
         .Where(p => _selectedCategoryId == 0 || p.CategoryId == _selectedCategoryId)
@@ -284,6 +325,7 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadCatalogAsync();
+        await LoadWishlistIdsAsync();
     }
 
     private async Task LoadCatalogAsync()
@@ -412,6 +454,29 @@
         }
     }
 
+    private async Task LoadWishlistIdsAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (authState.User.Identity?.IsAuthenticated == true && !authState.User.IsInRole("Admin"))
+        {
+            _wishlistProductIds = await ClientWishlistService.GetMyWishlistProductIdsAsync();
+        }
+    }
+
+    private async Task ToggleWishlistAsync(ProductDto product)
+    {
+        bool isNowInWishlist = await ClientWishlistService.ToggleProductAsync(product.Id);
+        if (isNowInWishlist)
+        {
+            _wishlistProductIds.Add(product.Id);
+            ToastService.ShowSuccess($"{product.Name} added to your list.");
+        }
+        else
+        {
+            _wishlistProductIds.Remove(product.Id);
+            ToastService.ShowInfo($"{product.Name} removed from your list.");
+        }
+    }
 
     private static string GetNutriScoreBadgeClass(NutriScore score) => score switch
     {

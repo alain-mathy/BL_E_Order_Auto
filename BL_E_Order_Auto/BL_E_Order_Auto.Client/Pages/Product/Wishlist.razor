@@ -1,0 +1,87 @@
+﻿@page "/wishlist"
+@attribute [Authorize]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>My Shopping List - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">My Shopping List</h2>
+            <p class="text-muted small mb-0">Your saved favorite products for quick ordering</p>
+        </div>
+        <a href="/" class="btn btn-outline-primary btn-sm fw-semibold">Browse Catalog</a>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (!_products.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <h5 class="fw-bold">Your list is empty</h5>
+                <p class="text-muted mb-4">Click the heart icon on any product in the catalog to save it here.</p>
+                <a href="/" class="btn btn-primary fw-semibold">Explore Products</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-4 g-4">
+            @foreach (var product in _products)
+            {
+                <div class="col">
+                    <ProductCard Product="product"
+                                 IsFavorite="true"
+                                 OnToggleWishlist="RemoveFromListAsync"
+                                 OnAddToCart="AddToCartAsync" />
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<ProductDto> _products = new();
+    private bool _isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _products = (await ClientWishlistService.GetMyWishlistProductsAsync()).ToList();
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task RemoveFromListAsync(ProductDto product)
+    {
+        if (await ClientWishlistService.RemoveProductAsync(product.Id))
+        {
+            _products.Remove(product);
+            ToastService.ShowInfo($"{product.Name} removed from your list.");
+        }
+    }
+
+    private async Task AddToCartAsync((ProductDto Product, bool IsPack, int Quantity) item)
+    {
+        bool added = await ClientCartService.AddItemAsync(new AddToCartDto
+        {
+            ProductId = item.Product.Id,
+            IsPack = item.IsPack,
+            Quantity = item.Quantity
+        });
+
+        if (added)
+            ToastService.ShowSuccess($"Added {item.Quantity} x {item.Product.Name} to your cart.");
+        else
+            ToastService.ShowError("Unable to add item. Check available stock.");
+    }
+}

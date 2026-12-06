@@ -48,6 +48,7 @@ builder.Services.AddScoped<ICartService, ServerCartService>();
 builder.Services.AddScoped<IOrderService, ServerOrderService>();
 builder.Services.AddScoped<IPickupPointService, ServerPickupPointService>();
 builder.Services.AddScoped<IEmailService, ServerMigaduEmailService>();
+builder.Services.AddScoped<IWishlistService, ServerWishlistService>();
 
 builder.Services.AddScoped<ToastService>();
 
