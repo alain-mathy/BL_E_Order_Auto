@@ -1,7 +1,5 @@
-﻿
-@rendermode @(new InteractiveAutoRenderMode(prerender: false))
-@inject IJSRuntime JS
-
+﻿@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@implements IDisposable
 
 <AuthorizeView>
     <Authorized>
@@ -9,7 +7,19 @@
             
             @if (!context.User.IsInRole("Admin"))
             {
-                <!-- Dropdown visible only for standard Users -->
+                <!-- Cart Button with live item count badge (Customers only) -->
+                <a href="/cart" class="btn btn-outline-primary btn-sm fw-semibold d-flex align-items-center gap-2">
+                    <i class="bi bi-cart3"></i>
+                    <span>Cart</span>
+                    @if (ClientCartService.CurrentItemCount > 0)
+                    {
+                        <span class="badge rounded-pill bg-danger text-white" style="font-size: 0.75rem; line-height: 1.1; padding: 0.25em 0.55em;">
+                            @ClientCartService.CurrentItemCount
+                        </span>
+                    }
+                </a>
+
+                <!-- Dropdown visible only for Customers -->
                 <div class="dropdown position-relative">
                     <button type="button"
                             class="btn btn-light btn-sm dropdown-toggle d-flex align-items-center gap-1 fw-semibold border"
@@ -47,7 +57,6 @@
                             </li>
                         </ul>
                     }
-
                 </div>
             }
             else
@@ -59,7 +68,7 @@
                 </span>
             }
 
-            <!-- Logout Button (Visible for both User and Admin) -->
+            <!-- Logout Button (Visible for both Customer and Admin) -->
             <button type="button"
                     class="btn btn-outline-danger btn-sm fw-semibold"
                     @onclick="HandleLogoutAsync"
@@ -89,6 +98,29 @@
     private bool _isLoggingOut;
     private bool _isDropdownOpen;
 
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            ClientCartService.OnCartUpdated += HandleCartUpdated;
+
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (authState.User.Identity?.IsAuthenticated == true && !authState.User.IsInRole("Admin"))
+            {
+                await ClientCartService.GetCurrentCartAsync();
+            }
+        }
+        catch
+        {
+            // Handle any exceptions if needed
+        }
+    }
+
+    private void HandleCartUpdated()
+    {
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     private void ToggleDropdown()
     {
         _isDropdownOpen = !_isDropdownOpen;
@@ -106,7 +138,7 @@
             ?? user.FindFirst(ClaimTypes.Name)?.Value
             ?? user.FindFirst("name")?.Value
             ?? user.FindFirst(ClaimTypes.Email)?.Value
-            ?? "User";
+            ?? "Customer";
     }
 
     private async Task HandleLogoutAsync()
@@ -115,10 +147,7 @@
 
         try
         {
-            // Perform the HTTP POST directly from the browser so it can delete the HTTP-only cookie
             await JS.InvokeAsync<bool>("authHelper.logout", "/api/auth/logout");
-
-            // Reload the page to refresh the authentication state
             Navigation.NavigateTo("/", forceLoad: true);
         }
         finally
@@ -131,5 +160,10 @@
     {
         _isDropdownOpen = false;
         Navigation.NavigateTo(url);
+    }
+
+    public void Dispose()
+    {
+        ClientCartService.OnCartUpdated -= HandleCartUpdated;
     }
 }

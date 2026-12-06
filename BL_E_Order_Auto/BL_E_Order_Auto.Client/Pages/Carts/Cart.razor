@@ -1,0 +1,256 @@
+﻿@page "/cart"
+
+@attribute [Authorize(Roles = "Customer")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>My Cart - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <!-- Page Header -->
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">My Shopping Cart</h2>
+            <p class="text-muted small mb-0">Review your items before choosing your Collect & Go pickup slot</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="/" class="btn btn-outline-secondary btn-sm fw-semibold">
+                <i class="bi bi-arrow-left me-1"></i>Continue Shopping
+            </a>
+            @if (_cart.Items.Any())
+            {
+                <button type="button" class="btn btn-outline-danger btn-sm fw-semibold" @onclick="ClearCartAsync" disabled="@_isBusy">
+                    <i class="bi bi-trash me-1"></i>Clear Cart
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status">
+                <span class="visually-hidden">Loading cart...</span>
+            </div>
+        </div>
+    }
+    else if (!_cart.Items.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <i class="bi bi-cart-x fs-1 text-muted mb-3 d-block"></i>
+                <h5 class="fw-bold">Your cart is empty</h5>
+                <p class="text-muted mb-4">Browse our aisles and add products to start your order.</p>
+                <a href="/" class="btn btn-primary fw-semibold">Browse Catalog</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+
+            <!-- Left Column: Cart Items -->
+            <div class="col-lg-8">
+                <div class="card shadow-sm border-0 rounded-3">
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-4">Product</th>
+                                        <th>Price</th>
+                                        <th style="width: 140px;">Quantity</th>
+                                        <th class="text-end">Total</th>
+                                        <th class="text-end pe-4"></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in _cart.Items)
+                                    {
+                                        <tr>
+                                            <td class="ps-4">
+                                                <div class="d-flex align-items-center gap-3">
+                                                    @if (!string.IsNullOrEmpty(item.ImageUrl))
+                                                    {
+                                                        <img src="@item.ImageUrl" alt="@item.ProductName" class="rounded border object-fit-cover" style="width: 56px; height: 56px;" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="rounded border bg-light d-flex align-items-center justify-content-center text-muted" style="width: 56px; height: 56px;">
+                                                            <i class="bi bi-basket"></i>
+                                                        </div>
+                                                    }
+                                                    <div>
+                                                        <div class="fw-semibold">@item.ProductName</div>
+                                                        <div class="text-muted small">@item.FormatLabel</div>
+                                                        <div class="text-muted small">Stock: @item.AvailableStock</div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                @if (item.HasPromotion)
+                                                {
+                                                    <div class="text-muted text-decoration-line-through small">@($"{item.OriginalPrice:0.00} €")</div>
+                                                    <div class="fw-bold text-danger">@($"{item.EffectivePrice:0.00} €")</div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="fw-semibold">@($"{item.EffectivePrice:0.00} €")</div>
+                                                }
+                                            </td>
+                                            <td>
+                                                <div class="input-group input-group-sm">
+                                                    <button type="button"
+                                                            class="btn btn-outline-secondary"
+                                                            disabled="@(_isBusy || item.Quantity <= 1)"
+                                                            @onclick="() => UpdateQuantityAsync(item, item.Quantity - 1)">
+                                                        -
+                                                    </button>
+                                                    <input type="text" class="form-control text-center fw-semibold" value="@item.Quantity" readonly />
+                                                    <button type="button"
+                                                            class="btn btn-outline-secondary"
+                                                            disabled="@(_isBusy || item.Quantity >= item.AvailableStock)"
+                                                            @onclick="() => UpdateQuantityAsync(item, item.Quantity + 1)">
+                                                        +
+                                                    </button>
+                                                </div>
+                                            </td>
+                                            <td class="text-end fw-bold">
+                                                @($"{item.LineTotalInclVat:0.00} €")
+                                            </td>
+                                            <td class="text-end pe-4">
+                                                <button type="button"
+                                                        class="btn btn-outline-danger btn-sm"
+                                                        title="Remove item"
+                                                        disabled="@_isBusy"
+                                                        @onclick="() => RemoveItemAsync(item.Id)">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Order Summary -->
+            <div class="col-lg-4">
+                <div class="card shadow border-0 rounded-3">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold mb-3">Order Summary</h5>
+
+                        <div class="d-flex justify-content-between mb-2 small text-muted">
+                            <span>Items (@_cart.TotalItemsCount)</span>
+                            <span>@($"{_cart.SubTotalExclVat:0.00} €") (excl. VAT)</span>
+                        </div>
+                        <div class="d-flex justify-content-between mb-3 small text-muted pb-3 border-bottom">
+                            <span>VAT</span>
+                            <span>@($"{_cart.TotalVat:0.00} €")</span>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mb-4">
+                            <span class="fw-bold fs-5">Total (incl. VAT)</span>
+                            <span class="fw-bold fs-4 text-primary">@($"{_cart.GrandTotalInclVat:0.00} €")</span>
+                        </div>
+
+                        <div class="d-grid">
+                            <a href="/checkout" class="btn btn-primary btn-lg fw-bold shadow-sm">
+                                Proceed to Checkout
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    }
+
+</div>
+
+@code {
+    private CartDto _cart = new();
+    private bool _isLoading = true;
+    private bool _isBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCartAsync();
+    }
+
+    private async Task LoadCartAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            _cart = await ClientCartService.GetCurrentCartAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Failed to load cart: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task UpdateQuantityAsync(CartItemDto item, int newQuantity)
+    {
+        _isBusy = true;
+        try
+        {
+            bool updated = await ClientCartService.UpdateItemQuantityAsync(item.Id, newQuantity);
+            if (updated)
+            {
+                _cart = await ClientCartService.GetCurrentCartAsync();
+            }
+            else
+            {
+                ToastService.ShowError("Unable to update quantity. Maximum stock reached.");
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task RemoveItemAsync(int cartItemId)
+    {
+        _isBusy = true;
+        try
+        {
+            bool removed = await ClientCartService.RemoveItemAsync(cartItemId);
+            if (removed)
+            {
+                ToastService.ShowSuccess("Item removed from cart.");
+                _cart = await ClientCartService.GetCurrentCartAsync();
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ClearCartAsync()
+    {
+        _isBusy = true;
+        try
+        {
+            bool cleared = await ClientCartService.ClearCartAsync();
+            if (cleared)
+            {
+                _cart = new CartDto();
+                ToastService.ShowInfo("Cart cleared.");
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+}

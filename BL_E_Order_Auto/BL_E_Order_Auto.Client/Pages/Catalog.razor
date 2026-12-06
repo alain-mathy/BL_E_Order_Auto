@@ -1,4 +1,5 @@
 ﻿@page "/"
+@using BL_E_Order_Auto.Shared.DTOs.Cart
 @rendermode @(new InteractiveAutoRenderMode(prerender: false))
 
 <PageTitle>Collect & Go - Online Grocery Store</PageTitle>
@@ -345,18 +346,31 @@
         }
     }
 
-    private Task AddToCartAsync(ProductDto product)
+    private async Task AddToCartAsync(ProductDto product)
     {
         bool isPack = IsPackSelected(product);
         int quantity = GetSelectedQuantity(product.Id);
         string formatLabel = isPack ? (product.PackLabel ?? $"Pack of {product.PackQuantity}") : product.UnitLabel;
 
-        // CartService integration will be plugged here in the next step
-        ToastService.ShowSuccess($"Added {quantity} x {product.Name} ({formatLabel}) to your cart.");
-        _quantities[product.Id] = 1;
+        var dto = new AddToCartDto
+        {
+            ProductId = product.Id,
+            IsPack = isPack,
+            Quantity = quantity
+        };
 
-        return Task.CompletedTask;
+        bool added = await ClientCartService.AddItemAsync(dto);
+        if (added)
+        {
+            ToastService.ShowSuccess($"Added {quantity} x {product.Name} ({formatLabel}) to your cart.");
+            _quantities[product.Id] = 1;
+        }
+        else
+        {
+            ToastService.ShowError("Unable to add item. Total quantity in cart cannot exceed available stock.");
+        }
     }
+
 
     private int GetMaxSelectableQuantity(ProductDto product)
     {
