@@ -83,12 +83,29 @@ namespace BL_E_Order_Auto.Controllers
             return Ok(order);
         }
 
-    [HttpPost("checkout/stripe/cancel")]
+        [HttpPost("checkout/stripe/cancel")]
         [Authorize(Roles = "Customer")]
         public async Task<IActionResult> CancelStripePayment([FromQuery] int orderId)
         {
             bool cancelled = await _orderService.CancelUnpaidOrderAsync(orderId);
             return cancelled ? NoContent() : BadRequest("Unable to cancel order.");
+        }
+
+        [HttpGet("{id:int}/pdf")]
+        public async Task<IActionResult> DownloadPdf(int id)
+        {
+            var pdfBytes = await _orderService.GenerateOrderPdfAsync(id);
+            if (pdfBytes is null)
+                return NotFound();
+
+            return File(pdfBytes, "application/pdf", $"Order-{id}.pdf");
+        }
+
+        [HttpPost("{id:int}/send-email")]
+        public async Task<IActionResult> SendByEmail(int id)
+        {
+            bool sent = await _orderService.SendOrderReceiptByEmailAsync(id);
+            return sent ? Ok() : NotFound();
         }
 
     }

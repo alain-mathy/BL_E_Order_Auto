@@ -4,6 +4,8 @@ using BL_E_Order_Auto.Shared.DTOs.Orders;
 using BL_E_Order_Auto.Shared.Enums;
 using BL_E_Order_Auto.Shared.Interfaces;
 using Microsoft.EntityFrameworkCore;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
 using Stripe;
 using System.Security.Claims;
 
@@ -14,11 +16,14 @@ namespace BL_E_Order_Auto.Services
         private readonly AppDbContext _context;
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IConfiguration _configuration;
+        private readonly IEmailService _emailService;
 
-        public ServerOrderService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IConfiguration configuration)
+        public ServerOrderService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IConfiguration configuration, IEmailService emailService)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
+            _configuration = configuration;
+            _emailService = emailService;
             _configuration = configuration;
         }
 
@@ -390,6 +395,169 @@ namespace BL_E_Order_Auto.Services
             await _context.SaveChangesAsync();
             return true;
         }
+
+        public async Task<byte[]?> GenerateOrderPdfAsync(int orderId)
+        {
+            var order = await GetOrderByIdAsync(orderId);
+            if (order == null)
+                return null;
+
+            var document = Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    page.Size(PageSizes.A4);
+                    page.Margin(40);
+                    page.PageColor(Colors.White);
+                    page.DefaultTextStyle(x => x.FontSize(10));
+
+
+                    // Header
+                    page.Header().Row(row =>
+                    {
+                        row.RelativeItem().Column(col =>
+                        {
+                            col.Item().Text("COLLECT & GO").FontSize(20).SemiBold().FontColor(Colors.Blue.Darken2);
+                            col.Item().Text("Order Receipt & Pickup Voucher").FontSize(11).FontColor(Colors.Grey.Darken1);
+                        });
+
+                        row.ConstantItem(180).AlignRight().Column(col =>
+                        {
+                            col.Item().Text($"Order #{order.OrderNumber}").FontSize(12).SemiBold();
+                            col.Item().Text($"Date: {order.CreatedAt.ToLocalTime():MMM dd, yyyy HH:mm}").FontSize(9).FontColor(Colors.Grey.Darken1);
+                            col.Item().Text($"Payment: {(order.IsPaid ? "PAID" : "UNPAID")}")
+                                .FontSize(9).SemiBold()
+                                .FontColor(order.IsPaid ? Colors.Green.Darken2 : Colors.Red.Darken2);
+                        });
+                    });
+
+                    // Content
+                    page.Content().PaddingVertical(20).Column(col =>
+                    {
+                        // Customer & Pickup Info Box
+                        col.Item().Background(Colors.Grey.Lighten4).Padding(12).Row(row =>
+                        {
+                            row.RelativeItem().Column(c =>
+                            {
+                                c.Item().Text("CUSTOMER DETAILS").FontSize(9).SemiBold().FontColor(Colors.Grey.Darken2);
+                                c.Item().Text(order.CustomerName).SemiBold();
+                                c.Item().Text(order.CustomerEmail).FontSize(9);
+                            });
+
+                            row.RelativeItem().Column(c =>
+                            {
+                                c.Item().Text("COLLECTION POINT & SLOT").FontSize(9).SemiBold().FontColor(Colors.Grey.Darken2);
+                                c.Item().Text(order.PickupStoreName).SemiBold();
+                                c.Item().Text($"{order.PickupDate:dddd, MMM dd, yyyy} | {order.PickupTimeRange}").FontSize(9);
+                            });
+                        });
+
+                        if (!string.IsNullOrWhiteSpace(order.CustomerNotes))
+                        {
+                            col.Item().PaddingTop(10).Text($"Customer Notes: {order.CustomerNotes}").Italic().FontSize(9).FontColor(Colors.Grey.Darken2);
+                        }
+
+                        // Order Items Table
+                        col.Item().PaddingTop(20).Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.RelativeColumn(4);
+                                columns.RelativeColumn(2);
+                                columns.ConstantColumn(45);
+                                columns.ConstantColumn(70);
+                                columns.ConstantColumn(75);
+                            });
+
+                            table.Header(header =>
+                            {
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Product").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Format").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignCenter().Text("Qty").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignRight().Text("Unit Price").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignRight().Text("Total").SemiBold();
+                            });
+
+                            foreach (var item in order.Items)
+                            {
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(6).Text(item.ProductName);
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(6).Text(item.FormatLabel).FontColor(Colors.Grey.Darken1);
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(6).AlignCenter().Text(item.Quantity.ToString());
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(6).AlignRight().Text($"{item.UnitPriceInclVat:0.00} €");
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(6).AlignRight().Text($"{item.LineTotalInclVat:0.00} €").SemiBold();
+                            }
+                        });
+
+                        // Totals
+                        col.Item().PaddingTop(15).AlignRight().Width(220).Column(totals =>
+                        {
+                            totals.Item().Row(r =>
+                            {
+                                r.RelativeItem().Text("Subtotal (excl. VAT):");
+                                r.ConstantItem(80).AlignRight().Text($"{order.SubTotalExclVat:0.00} €");
+                            });
+                            totals.Item().Row(r =>
+                            {
+                                r.RelativeItem().Text("VAT:");
+                                r.ConstantItem(80).AlignRight().Text($"{order.TotalVat:0.00} €");
+                            });
+                            totals.Item().PaddingTop(5).BorderTop(1).BorderColor(Colors.Grey.Medium).Row(r =>
+                            {
+                                r.RelativeItem().Text("Total (incl. VAT):").FontSize(12).SemiBold();
+                                r.ConstantItem(80).AlignRight().Text($"{order.GrandTotalInclVat:0.00} €").FontSize(12).SemiBold().FontColor(Colors.Blue.Darken2);
+                            });
+                        });
+                    });
+
+                    // Footer
+                    page.Footer().AlignCenter().Text(x =>
+                    {
+                        x.Span("Thank you for shopping with Collect & Go • Page ");
+                        x.CurrentPageNumber();
+                        x.Span(" / ");
+                        x.TotalPages();
+                    });
+                });
+            });
+
+            return document.GeneratePdf();
+        }
+
+        public async Task<bool> SendOrderReceiptByEmailAsync(int orderId)
+        {
+            var order = await GetOrderByIdAsync(orderId);
+            if (order == null || string.IsNullOrWhiteSpace(order.CustomerEmail))
+                return false;
+
+            var pdfBytes = await GenerateOrderPdfAsync(orderId);
+            if (pdfBytes == null)
+                return false;
+
+            string subject = $"Your Collect & Go Order Receipt - {order.OrderNumber}";
+            string htmlBody = $@"
+        <div style='font-family: Arial, sans-serif; color: #333; max-width: 600px;'>
+            <h2 style='color: #0d6efd;'>Thank you for your order, {order.CustomerName}!</h2>
+            <p>Please find attached your official receipt and pickup voucher for order <strong>{order.OrderNumber}</strong>.</p>
+            <div style='background-color: #f8f9fa; padding: 15px; border-radius: 6px; margin: 15px 0;'>
+                <p style='margin: 4px 0;'><strong>Collection Point:</strong> {order.PickupStoreName}</p>
+                <p style='margin: 4px 0;'><strong>Pickup Date:</strong> {order.PickupDate:dddd, MMM dd, yyyy}</p>
+                <p style='margin: 4px 0;'><strong>Time Slot:</strong> {order.PickupTimeRange}</p>
+                <p style='margin: 4px 0;'><strong>Total (incl. VAT):</strong> {order.GrandTotalInclVat:0.00} €</p>
+            </div>
+            <p style='font-size: 12px; color: #6c757d;'>Show this voucher when arriving at your Collect & Go pickup point.</p>
+        </div>";
+
+            await _emailService.SendEmailWithAttachmentAsync(
+                order.CustomerEmail,
+                order.CustomerName,
+                subject,
+                htmlBody,
+                pdfBytes,
+                $"{order.OrderNumber}.pdf");
+
+            return true;
+        }
+
 
         private static OrderDto MapToDto(Order order)
         {

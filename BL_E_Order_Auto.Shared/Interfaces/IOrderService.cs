@@ -16,6 +16,8 @@ namespace BL_E_Order_Auto.Shared.Interfaces
         Task<StripeCheckoutSessionResponseDto?> CreateStripeCheckoutSessionAsync(CreateOrderDto dto);
         Task<OrderDto?> ConfirmStripePaymentAsync(string sessionId);
         Task<bool> CancelUnpaidOrderAsync(int orderId);
+        Task<byte[]?> GenerateOrderPdfAsync(int orderId);
+        Task<bool> SendOrderReceiptByEmailAsync(int orderId);
 
     }
 }

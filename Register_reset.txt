@@ -1,0 +1,451 @@
+Register.razor ---
+@page "/register"
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Create an Account - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-md-8 col-lg-6">
+            <div class="card shadow border-0 rounded-3">
+                <div class="card-body p-4 p-md-5">
+                    <h2 class="card-title text-center fw-bold mb-4 text-primary">Create Your Account</h2>
+                    <p class="text-muted text-center mb-4">Join us to start managing your drive-thru grocery collections easily.</p>
+
+                    @if (!string.IsNullOrEmpty(_errorMessage))
+                    {
+                        <div class="alert alert-danger d-flex align-items-center mb-4" role="alert">
+                            <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                            <div>@_errorMessage</div>
+                        </div>
+                    }
+
+                    <EditForm Model="_registerModel" OnValidSubmit="HandleRegisterAsync" FormName="RegisterForm">
+                        <DataAnnotationsValidator />
+
+                        <!-- Gender & Name Row -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-4">
+                                <label for="gender" class="form-label fw-semibold">Gender</label>
+                                <InputSelect id="gender" class="form-select" @bind-Value="_registerModel.Gender">
+                                    @foreach (var gender in Enum.GetValues<Gender>())
+                                    {
+                                        <option value="@gender">@gender.ToString()</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="() => _registerModel.Gender" class="text-danger small" />
+                            </div>
+                            <div class="col-md-4">
+                                <label for="firstName" class="form-label fw-semibold">First Name</label>
+                                <InputText id="firstName" class="form-control" placeholder="John" @bind-Value="_registerModel.FirstName" />
+                                <ValidationMessage For="() => _registerModel.FirstName" class="text-danger small" />
+                            </div>
+                            <div class="col-md-4">
+                                <label for="lastName" class="form-label fw-semibold">Last Name</label>
+                                <InputText id="lastName" class="form-control" placeholder="Doe" @bind-Value="_registerModel.LastName" />
+                                <ValidationMessage For="() => _registerModel.LastName" class="text-danger small" />
+                            </div>
+                        </div>
+
+                        <!-- Email Address -->
+                        <div class="mb-3">
+                            <label for="email" class="form-label fw-semibold">Email Address</label>
+                            <InputText id="email" type="email" class="form-control" placeholder="john.doe@example.com" @bind-Value="_registerModel.Email" />
+                            <ValidationMessage For="() => _registerModel.Email" class="text-danger small" />
+                        </div>
+
+                        <!-- Passwords Row -->
+                        <div class="row g-3 mb-2">
+                            <div class="col-md-6">
+                                <label for="password" class="form-label fw-semibold">Password</label>
+                                <div class="input-group">
+                                    <input id="password"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           class="form-control"
+                                           placeholder="••••••••"
+                                           autocomplete="new-password"
+                                           @bind="_registerModel.Password"
+                                           @bind:event="oninput" />
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="TogglePasswordVisibility"
+                                            title="@(_showPassword ? "Hide password" : "Show password")">
+                                        @(_showPassword ? "🙈" : "👁️")
+                                    </button>
+                                </div>
+                                @if (!string.IsNullOrEmpty(_registerModel.Password))
+                                {
+                                    var force = CalculateStrength(_registerModel.Password);
+                                    <div class="progress mt-2" style="height: 5px;">
+                                        <div class="progress-bar @force.Css" style="width: @force.Pct%"></div>
+                                    </div>
+                                    <small class="text-muted" style="font-size: 0.75rem;">Strength : <strong>@force.Label</strong></small>
+                                }
+                                <ValidationMessage For="() => _registerModel.Password" class="text-danger small" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label for="confirmPassword" class="form-label fw-semibold">Confirm Password</label>
+                                <div class="input-group">
+                                    <input id="confirmPassword"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           class="form-control"
+                                           placeholder="••••••••"
+                                           autocomplete="new-password"
+                                           @bind="_registerModel.ConfirmPassword"
+                                           @bind:event="oninput" />
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="TogglePasswordVisibility"
+                                            title="@(_showPassword ? "Hide password" : "Show password")">
+                                        @(_showPassword ? "🙈" : "👁️")
+                                    </button>
+                                </div>
+                                <ValidationMessage For="() => _registerModel.ConfirmPassword" class="text-danger small" />
+                            </div>
+                        </div>
+
+
+                        <!-- Real-time password requirement indicators -->
+                        <div class="mb-3 p-3 bg-light rounded-2 border">
+                            <p class="small fw-semibold text-muted mb-2">Password requirements:</p>
+                            <ul class="list-unstyled small mb-0">
+                                <li class="@(HasMinLength ? "text-success fw-semibold" : "text-danger")">
+                                    <i class="bi @(HasMinLength ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 8 characters
+                                </li>
+                                <li class="@(HasUpperCase ? "text-success fw-semibold" : "text-danger")">
+                                    <i class="bi @(HasUpperCase ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 uppercase letter
+                                </li>
+                                <li class="@(HasLowerCase ? "text-success fw-semibold" : "text-danger")">
+                                    <i class="bi @(HasLowerCase ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 lowercase letter
+                                </li>
+                                <li class="@(HasNumber ? "text-success fw-semibold" : "text-danger")">
+                                    <i class="bi @(HasNumber ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 number
+                                </li>
+                                <li class="@(HasSpecialChar ? "text-success fw-semibold" : "text-danger")">
+                                    <i class="bi @(HasSpecialChar ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 special character
+                                </li>
+                            </ul>
+                        </div>
+
+                        <!-- Optional Date of Birth -->
+                        <div class="mb-3">
+                            <label for="dateOfBirth" class="form-label fw-semibold">Date of Birth (Optional)</label>
+                            <InputDate id="dateOfBirth" class="form-control" @bind-Value="_registerModel.DateOfBirth" />
+                            <ValidationMessage For="() => _registerModel.DateOfBirth" class="text-danger small" />
+                        </div>
+
+                        <h5 class="text-secondary border-bottom pb-2 my-4 fw-bold">Address Details (Optional)</h5>
+
+                        <!-- Street & House Number -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-8">
+                                <label for="street" class="form-label fw-semibold">Street</label>
+                                <InputText id="street" class="form-control" placeholder="Main Street" @bind-Value="_registerModel.Street" />
+                                <ValidationMessage For="() => _registerModel.Street" class="text-danger small" />
+                            </div>
+                            <div class="col-md-4">
+                                <label for="houseNumber" class="form-label fw-semibold">Number</label>
+                                <InputText id="houseNumber" class="form-control" placeholder="12A" @bind-Value="_registerModel.HouseNumber" />
+                                <ValidationMessage For="() => _registerModel.HouseNumber" class="text-danger small" />
+                            </div>
+                        </div>
+
+                        <!-- Postal Code & City -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-md-4">
+                                <label for="postalCode" class="form-label fw-semibold">Postal Code</label>
+                                <InputText id="postalCode" class="form-control" placeholder="1000" @bind-Value="_registerModel.PostalCode" />
+                                <ValidationMessage For="() => _registerModel.PostalCode" class="text-danger small" />
+                            </div>
+                            <div class="col-md-8">
+                                <label for="city" class="form-label fw-semibold">City</label>
+                                <InputText id="city" class="form-control" placeholder="Brussels" @bind-Value="_registerModel.City" />
+                                <ValidationMessage For="() => _registerModel.City" class="text-danger small" />
+                            </div>
+                        </div>
+
+                        <!-- Submit Button -->
+                        <div class="d-grid mb-3">
+                            <button type="submit" class="btn btn-primary btn-lg fw-bold shadow-sm" disabled="@_isSubmitting">
+                                @if (_isSubmitting)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                    <span>Registering...</span>
+                                }
+                                else
+                                {
+                                    <span>Create Account</span>
+                                }
+                            </button>
+                        </div>
+
+                        <div class="text-center mt-3">
+                            <span class="text-muted">Already have an account?</span>
+                            <a href="/login" class="text-decoration-none ms-1 fw-semibold">Sign In</a>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private readonly RegisterDto _registerModel = new();
+    private string? _errorMessage;
+    private bool _isSubmitting;
+    private bool _showPassword;
+
+    private bool HasMinLength => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Length >= 8;
+    private bool HasUpperCase => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Any(char.IsUpper);
+    private bool HasLowerCase => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Any(char.IsLower);
+    private bool HasNumber => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Any(char.IsDigit);
+    private bool HasSpecialChar => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Any(ch => !char.IsLetterOrDigit(ch));
+
+    private async Task HandleRegisterAsync()
+    {
+        _errorMessage = null;
+        _isSubmitting = true;
+
+        try
+        {
+            bool success = await ClientAuthService.RegisterAsync(_registerModel);
+
+            if (success)
+            {
+                // Redirect user to login page after a successful registration workflow
+                Navigation.NavigateTo("/login");
+            }
+            else
+            {
+                _errorMessage = "An error occurred during registration. The email address might already be registered.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = $"An unexpected system error occurred: {ex.Message}";
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+
+    private void TogglePasswordVisibility()
+    {
+        _showPassword = !_showPassword;
+    }
+
+    private static (int Pct, string Label, string Css) CalculateStrength(string pwd)
+    {
+        int score = 0;
+        if (pwd.Length >= 8) score++;
+        if (pwd.Any(char.IsUpper)) score++;
+        if (pwd.Any(char.IsDigit)) score++;
+        if (pwd.Any(ch => !char.IsLetterOrDigit(ch))) score++;
+        return score switch
+        {
+            <= 1 => (25, "Low", "bg-danger"),
+            2 => (50, "Medium", "bg-warning"),
+            3 => (75, "Good", "bg-info"),
+            _ => (100, "Excellent", "bg-success")
+        };
+    }
+}
+
+ResetPassword.razor ---
+@page "/reset-password"
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Reset Password - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-12 col-sm-10 col-md-8 col-lg-6">
+            <div class="card shadow border-0 rounded-3">
+                <div class="card-body p-4 p-md-5">
+
+                    <!-- Header -->
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div>
+                            <h2 class="card-title fw-bold text-primary mb-1">Reset Password</h2>
+                            <p class="text-muted small mb-0">Set a new password for your account</p>
+                        </div>
+                        <a href="/profile" class="btn btn-outline-secondary btn-sm">
+                            Back to Profile
+                        </a>
+                    </div>
+
+                    @if (_isLoading)
+                    {
+                        <div class="text-center py-4">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">Loading...</span>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <EditForm Model="_resetModel" OnValidSubmit="HandleResetPasswordAsync" FormName="ResetPasswordForm">
+                            <DataAnnotationsValidator />
+
+                            <!-- Email (editable for Admin, read-only for standard user) -->
+                            <div class="mb-3">
+                                <label for="email" class="form-label fw-semibold">Account Email</label>
+                                <InputText id="email"
+                                           type="email"
+                                           class="form-control"
+                                           placeholder="john.doe@example.com"
+                                           autocomplete="email"
+                                           @bind-Value="_resetModel.Email" />
+                                <ValidationMessage For="() => _resetModel.Email" class="text-danger small mt-1" />
+                            </div>
+
+                            <!-- New Password (native input for live oninput validation) -->
+                            <div class="mb-3">
+                                <label for="newPassword" class="form-label fw-semibold">New Password</label>
+                                <div class="input-group">
+                                    <input id="newPassword"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           class="form-control"
+                                           placeholder="••••••••"
+                                           autocomplete="new-password"
+                                           @bind="_resetModel.NewPassword"
+                                           @bind:event="oninput" />
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="() => _showPassword = !_showPassword"
+                                            title="@(_showPassword ? "Hide password" : "Show password")">
+                                        @(_showPassword ? "🙈" : "👁️")
+                                    </button>
+                                </div>
+                                <ValidationMessage For="() => _resetModel.NewPassword" class="text-danger small mt-1" />
+                            </div>
+
+                            <!-- Confirm New Password -->
+                            <div class="mb-3">
+                                <label for="confirmNewPassword" class="form-label fw-semibold">Confirm New Password</label>
+                                <div class="input-group">
+                                    <input id="confirmNewPassword"
+                                           type="@(_showPassword ? "text" : "password")"
+                                           class="form-control"
+                                           placeholder="••••••••"
+                                           autocomplete="new-password"
+                                           @bind="_resetModel.ConfirmNewPassword"
+                                           @bind:event="oninput" />
+                                    <button type="button"
+                                            class="btn btn-outline-secondary"
+                                            @onclick="() => _showPassword = !_showPassword"
+                                            title="@(_showPassword ? "Hide password" : "Show password")">
+                                        @(_showPassword ? "🙈" : "👁️")
+                                    </button>
+                                </div>
+                                <ValidationMessage For="() => _resetModel.ConfirmNewPassword" class="text-danger small mt-1" />
+                            </div>
+
+                            <!-- Live Password Requirements -->
+                            <div class="mb-4 p-3 bg-light rounded-2 border">
+                                <p class="small fw-semibold text-muted mb-2">Password requirements:</p>
+                                <ul class="list-unstyled small mb-0">
+                                    <li class="@(HasMinLength ? "text-success fw-semibold" : "text-muted")">
+                                        <i class="bi @(HasMinLength ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 8 characters
+                                    </li>
+                                    <li class="@(HasUpperCase ? "text-success fw-semibold" : "text-muted")">
+                                        <i class="bi @(HasUpperCase ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 uppercase letter
+                                    </li>
+                                    <li class="@(HasLowerCase ? "text-success fw-semibold" : "text-muted")">
+                                        <i class="bi @(HasLowerCase ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 lowercase letter
+                                    </li>
+                                    <li class="@(HasNumber ? "text-success fw-semibold" : "text-muted")">
+                                        <i class="bi @(HasNumber ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 number
+                                    </li>
+                                    <li class="@(HasSpecialChar ? "text-success fw-semibold" : "text-muted")">
+                                        <i class="bi @(HasSpecialChar ? "bi-check-circle-fill" : "bi-circle") me-2"></i>At least 1 special character
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <!-- Submit Button -->
+                            <div class="d-grid">
+                                <button type="submit" class="btn btn-primary btn-lg fw-bold shadow-sm" disabled="@_isSubmitting">
+                                    @if (_isSubmitting)
+                                    {
+                                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                        <span>Resetting Password...</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Reset Password</span>
+                                    }
+                                </button>
+                            </div>
+                        </EditForm>
+                    }
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private ResetPasswordDto _resetModel = new();
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+    private bool _showPassword;
+    private bool _isAdmin;
+
+    // Live password validation properties
+    private bool HasMinLength => !string.IsNullOrEmpty(_resetModel.NewPassword) && _resetModel.NewPassword.Length >= 8;
+    private bool HasUpperCase => !string.IsNullOrEmpty(_resetModel.NewPassword) && _resetModel.NewPassword.Any(char.IsUpper);
+    private bool HasLowerCase => !string.IsNullOrEmpty(_resetModel.NewPassword) && _resetModel.NewPassword.Any(char.IsLower);
+    private bool HasNumber => !string.IsNullOrEmpty(_resetModel.NewPassword) && _resetModel.NewPassword.Any(char.IsDigit);
+    private bool HasSpecialChar => !string.IsNullOrEmpty(_resetModel.NewPassword) && _resetModel.NewPassword.Any(ch => !char.IsLetterOrDigit(ch));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var profile = await ClientUserService.GetCurrentProfileAsync();
+            if (profile != null)
+            {
+                _resetModel.Email = profile.Email;
+                _isAdmin = profile.RoleName == "Admin";
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private async Task HandleResetPasswordAsync()
+    {
+        _isSubmitting = true;
+
+        try
+        {
+            bool success = await ClientUserService.ResetPasswordAsync(_resetModel);
+            if (success)
+            {
+                // Replace with your toast service call:
+                // ToastService.ShowSuccess("Password has been reset successfully.");
+                Navigation.NavigateTo("/login");
+            }
+            else
+            {
+                // Replace with your toast service call:
+                // ToastService.ShowError("Unable to reset password. User not found.");
+            }
+        }
+        catch (Exception ex)
+        {
+            // ToastService.ShowError($"An unexpected error occurred: {ex.Message}");
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

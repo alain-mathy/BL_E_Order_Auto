@@ -88,6 +88,17 @@ namespace BL_E_Order_Auto.Entities
         public bool IsEmailConfirmed { get; set; } = false;
 
         /// <summary>
+        /// Gets or sets the 6-digit verification code sent by email.
+        /// </summary>
+        public string? VerificationCode { get; set; }
+
+        /// <summary>
+        /// Gets or sets the UTC expiration date and time for the verification code.
+        /// </summary>
+        public DateTime? VerificationCodeExpiresAt { get; set; }
+
+
+        /// <summary>
         /// Gets or sets the identifier of the associated role.
         /// </summary>
         public int RoleId { get; set; }

@@ -11,6 +11,7 @@
     <ProjectReference Include="..\..\BL_E_Order_Auto.Shared\BL_E_Order_Auto.Shared.csproj" />
     <ProjectReference Include="..\BL_E_Order_Auto.Client\BL_E_Order_Auto.Client.csproj" />
     <PackageReference Include="CloudinaryDotNet" Version="1.29.3" />
+    <PackageReference Include="MailKit" Version="5.0.0" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.14" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.14" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
@@ -19,6 +20,7 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
     <PackageReference Include="Scalar.AspNetCore" Version="2.19.0" />
     <PackageReference Include="Stripe.net" Version="53.2.0" />
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />

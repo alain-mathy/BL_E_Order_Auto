@@ -35,6 +35,8 @@ namespace BL_E_Order_Auto.Data.Configurations
             builder.Property(u => u.LastLogin).IsRequired(false);
             builder.Property(u => u.IsDeleted).IsRequired().HasDefaultValue(false);
             builder.Property(u => u.IsEmailConfirmed).IsRequired().HasDefaultValue(false);
+            builder.Property(u => u.VerificationCode).HasMaxLength(6).IsRequired(false);
+            builder.Property(u => u.VerificationCodeExpiresAt).IsRequired(false);
 
             builder.HasIndex(u => u.Email).IsUnique();
 

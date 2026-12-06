@@ -74,5 +74,20 @@ namespace BL_E_Order_Auto.Client.Services
             return response.IsSuccessStatusCode;
         }
 
+        public async Task<byte[]?> GenerateOrderPdfAsync(int orderId)
+        {
+            var response = await _httpClient.GetAsync($"api/orders/{orderId}/pdf");
+            if (!response.IsSuccessStatusCode)
+                return null;
+
+            return await response.Content.ReadAsByteArrayAsync();
+        }
+
+        public async Task<bool> SendOrderReceiptByEmailAsync(int orderId)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/{orderId}/send-email", null);
+            return response.IsSuccessStatusCode;
+        }
+
     }
 }

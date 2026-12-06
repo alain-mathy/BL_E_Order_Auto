@@ -85,25 +85,53 @@
                                 <td class="fw-bold">@($"{order.GrandTotalInclVat:0.00} €")</td>
                                 <td>
                                     <span class="badge @(order.IsPaid ? "bg-success" : "bg-warning text-dark")">
-                                        @(order.IsPaid ? "Paid" : "Pending")
+                                        @(order.IsPaid ? "Paid" : "Unpaid")
                                     </span>
                                 </td>
                                 <td>
-                                    <span class="badge bg-dark">@order.Status</span>
+                                    <span class="badge @GetStatusBadgeClass(order.Status)">
+                                        @order.Status
+                                    </span>
                                 </td>
                                 <td class="text-end pe-4">
-                                    <select class="form-select form-select-sm d-inline-block w-auto"
-                                            value="@order.Status"
-                                            @onchange="(e) => HandleStatusChangeAsync(order, e.Value?.ToString())">
-                                        @foreach (var status in Enum.GetValues<OrderStatus>())
-                                        {
-                                            <option value="@status">@status</option>
-                                        }
-                                    </select>
+                                    <div class="d-inline-flex align-items-center gap-1">
+                                        <button type="button"
+                                                class="btn btn-outline-primary btn-sm"
+                                                title="Print / PDF"
+                                                disabled="@(_sendingOrderId == order.Id)"
+                                                @onclick="() => PrintOrderPdfAsync(order)">
+                                            PDF
+                                        </button>
+                                        <button type="button"
+                                                class="btn btn-outline-secondary btn-sm me-1"
+                                                title="Send by Email"
+                                                disabled="@(_sendingOrderId == order.Id)"
+                                                @onclick="() => SendOrderEmailAsync(order)">
+                                            @if (_sendingOrderId == order.Id)
+                                            {
+                                                <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                            }
+                                            else
+                                            {
+                                                <span>Email</span>
+                                            }
+                                        </button>
+                                        <select class="form-select form-select-sm w-auto"
+                                                value="@order.Status"
+                                                @onchange="(e) => HandleStatusChangeAsync(order, e.Value?.ToString())">
+                                            @foreach (var status in Enum.GetValues<OrderStatus>())
+                                            {
+                                                <option value="@status">@status</option>
+                                            }
+                                        </select>
+                                    </div>
                                 </td>
+
+
                             </tr>
                         }
                     </tbody>
+
                 </table>
             </div>
         </div>
@@ -116,6 +144,7 @@
     private string _searchTerm = string.Empty;
     private string _statusFilter = "all";
     private bool _isLoading = true;
+    private int? _sendingOrderId;
 
     private IEnumerable<OrderDto> FilteredOrders => _orders
         .Where(o => _statusFilter == "all" || o.Status.ToString() == _statusFilter)
@@ -163,4 +192,59 @@
             ToastService.ShowError("Unable to update order status.");
         }
     }
+
+    private async Task PrintOrderPdfAsync(OrderDto order)
+    {
+        var pdfBytes = await OrderService.GenerateOrderPdfAsync(order.Id);
+        if (pdfBytes != null)
+        {
+            string base64 = Convert.ToBase64String(pdfBytes);
+            await JS.InvokeVoidAsync("pdfHelper.openPdfFromBytes", $"{order.OrderNumber}.pdf", base64);
+        }
+        else
+        {
+            ToastService.ShowError("Unable to generate PDF receipt.");
+        }
+    }
+
+    private async Task SendOrderEmailAsync(OrderDto order)
+    {
+        _sendingOrderId = order.Id;
+        try
+        {
+            bool sent = await ClientOrderService.SendOrderReceiptByEmailAsync(order.Id);
+            if (sent)
+            {
+                ToastService.ShowSuccess($"Order receipt {order.OrderNumber} has been sent to {order.CustomerEmail}.");
+            }
+            else
+            {
+                ToastService.ShowError("Unable to send order receipt email.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Email error: {ex.Message}");
+        }
+        finally
+        {
+            _sendingOrderId = null;
+        }
+    }
+
+    private static string GetStatusBadgeClass(OrderStatus status) => status switch
+    {
+        OrderStatus.Pending => "bg-secondary",
+        OrderStatus.Preparing => "bg-info text-dark",
+        OrderStatus.ReadyForPickup => "bg-primary",
+        OrderStatus.Completed => "bg-success",
+        OrderStatus.Cancelled => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private static string FormatStatus(OrderStatus status) => status switch
+    {
+        OrderStatus.ReadyForPickup => "Ready for Pickup",
+        _ => status.ToString()
+    };
 }

@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
+QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -45,6 +47,7 @@ builder.Services.AddScoped<IImageUploadService, ServerCloudinaryImageUploadServi
 builder.Services.AddScoped<ICartService, ServerCartService>();
 builder.Services.AddScoped<IOrderService, ServerOrderService>();
 builder.Services.AddScoped<IPickupPointService, ServerPickupPointService>();
+builder.Services.AddScoped<IEmailService, ServerMigaduEmailService>();
 
 builder.Services.AddScoped<ToastService>();
 

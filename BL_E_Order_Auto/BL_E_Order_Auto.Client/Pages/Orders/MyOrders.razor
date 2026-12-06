@@ -87,7 +87,36 @@
                                             <td class="text-center">@item.Quantity</td>
                                             <td class="text-end">@($"{item.UnitPriceInclVat:0.00} €")</td>
                                             <td class="text-end fw-semibold">@($"{item.LineTotalInclVat:0.00} €")</td>
+                                            
+                                            <td class="text-end pe-4">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <button type="button"
+                                                            class="btn btn-outline-primary btn-sm"
+                                                            disabled="@(_sendingOrderId == order.Id)"
+                                                            @onclick="() => PrintOrderPdfAsync(order)">
+                                                        Print / PDF
+                                                    </button>
+                                                    <button type="button"
+                                                            class="btn btn-outline-secondary btn-sm"
+                                                            disabled="@(_sendingOrderId == order.Id)"
+                                                            @onclick="() => SendOrderEmailAsync(order)">
+                                                        @if (_sendingOrderId == order.Id)
+                                                        {
+                                                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                                                            <span>Sending...</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span>Email Receipt</span>
+                                                        }
+                                                    </button>
+                                                </div>
+
+                                            </td>
+
                                         </tr>
+                                        
+
                                     }
                                 </tbody>
                             </table>
@@ -103,6 +132,7 @@
 @code {
     private List<OrderDto> _orders = new();
     private bool _isLoading = true;
+    private int? _sendingOrderId;
 
     protected override async Task OnInitializedAsync()
     {
@@ -136,4 +166,44 @@
         OrderStatus.ReadyForPickup => "Ready for Pickup",
         _ => status.ToString()
     };
+
+    private async Task PrintOrderPdfAsync(OrderDto order)
+    {
+        var pdfBytes = await ClientOrderService.GenerateOrderPdfAsync(order.Id);
+        if (pdfBytes != null)
+        {
+            string base64 = Convert.ToBase64String(pdfBytes);
+            await JS.InvokeVoidAsync("pdfHelper.openPdfFromBytes", $"{order.OrderNumber}.pdf", base64);
+        }
+        else
+        {
+            ToastService.ShowError("Unable to generate PDF receipt.");
+        }
+    }
+
+    private async Task SendOrderEmailAsync(OrderDto order)
+    {
+        _sendingOrderId = order.Id;
+        try
+        {
+            bool sent = await ClientOrderService.SendOrderReceiptByEmailAsync(order.Id);
+            if (sent)
+            {
+                ToastService.ShowSuccess($"Order receipt {order.OrderNumber} has been sent to {order.CustomerEmail}.");
+            }
+            else
+            {
+                ToastService.ShowError("Unable to send order receipt email.");
+            }
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Email error: {ex.Message}");
+        }
+        finally
+        {
+            _sendingOrderId = null;
+        }
+    }
+
 }
