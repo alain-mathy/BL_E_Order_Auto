@@ -64,5 +64,12 @@ namespace BL_E_Order_Auto.Client.Services
             return response.IsSuccessStatusCode;
         }
 
+        public async Task<IEnumerable<TimeSlotAvailabilityDto>> GetSlotAvailabilityAsync(int pickupPointId, DateTime date)
+        {
+            string formattedDate = date.ToString("yyyy-MM-dd");
+            return await _httpClient.GetFromJsonAsync<IEnumerable<TimeSlotAvailabilityDto>>(
+                       $"api/pickuppoints/{pickupPointId}/availability?date={formattedDate}")
+                   ?? Enumerable.Empty<TimeSlotAvailabilityDto>();
+        }
     }
 }

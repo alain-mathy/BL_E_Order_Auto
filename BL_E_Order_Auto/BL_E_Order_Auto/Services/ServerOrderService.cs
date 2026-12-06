@@ -64,6 +64,31 @@ namespace BL_E_Order_Auto.Services
                 decimal totalInclVat = 0m;
                 decimal totalExclVat = 0m;
 
+                // Verify time slot capacity before deducting stock
+                var store = await _context.PickupPoints
+                    .AsNoTracking()
+                    .Include(pp => pp.TimeSlots)
+                    .FirstOrDefaultAsync(pp =>
+                        (pp.Name + " (" + pp.StreetAddress + ", " + pp.PostalCode + " " + pp.City + ")") == dto.PickupStoreName.Trim()
+                        && pp.IsActive);
+
+                if (store != null)
+                {
+                    var slot = store.TimeSlots.FirstOrDefault(ts => ts.TimeRange == dto.PickupTimeRange.Trim() && ts.IsActive);
+                    if (slot == null)
+                        return null;
+
+                    int existingBookings = await _context.Orders
+                        .CountAsync(o => o.PickupStoreName == dto.PickupStoreName.Trim()
+                                         && o.PickupDate == dto.PickupDate.Date
+                                         && o.PickupTimeRange == dto.PickupTimeRange.Trim()
+                                         && o.Status != OrderStatus.Cancelled);
+
+                    if (existingBookings >= slot.MaxOrders)
+                        return null;
+                }
+
+
                 foreach (var cartItem in cart.Items)
                 {
                     var product = cartItem.Product;

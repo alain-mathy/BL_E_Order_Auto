@@ -170,5 +170,41 @@ namespace BL_E_Order_Auto.Services
             return true;
         }
 
+        public async Task<IEnumerable<TimeSlotAvailabilityDto>> GetSlotAvailabilityAsync(int pickupPointId, DateTime date)
+        {
+            var store = await _context.PickupPoints
+                .AsNoTracking()
+                .Include(pp => pp.TimeSlots)
+                .FirstOrDefaultAsync(pp => pp.Id == pickupPointId && pp.IsActive);
+
+            if (store == null)
+                return Enumerable.Empty<TimeSlotAvailabilityDto>();
+
+            var targetDate = date.Date;
+            string storeDisplayLabel = $"{store.Name} ({store.StreetAddress}, {store.PostalCode} {store.City})";
+
+            // Count active (non-cancelled) orders per time range for this store and date
+            var bookedCounts = await _context.Orders
+                .AsNoTracking()
+                .Where(o => o.PickupStoreName == storeDisplayLabel
+                            && o.PickupDate == targetDate
+                            && o.Status != Shared.Enums.OrderStatus.Cancelled)
+                .GroupBy(o => o.PickupTimeRange)
+                .Select(g => new { TimeRange = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.TimeRange, x => x.Count);
+
+            return store.TimeSlots
+                .Where(ts => ts.IsActive)
+                .OrderBy(ts => ts.TimeRange)
+                .Select(ts => new TimeSlotAvailabilityDto
+                {
+                    TimeSlotId = ts.Id,
+                    TimeRange = ts.TimeRange,
+                    MaxOrders = ts.MaxOrders,
+                    BookedOrders = bookedCounts.TryGetValue(ts.TimeRange, out int count) ? count : 0
+                })
+                .ToList();
+        }
+
     }
 }

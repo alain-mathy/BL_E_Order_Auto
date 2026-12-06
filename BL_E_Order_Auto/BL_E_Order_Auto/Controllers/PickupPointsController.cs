@@ -79,5 +79,12 @@ namespace BL_E_Order_Auto.Controllers
             return deleted ? NoContent() : NotFound();
         }
 
+        [HttpGet("{id:int}/availability")]
+        [AllowAnonymous]
+        public async Task<ActionResult<IEnumerable<TimeSlotAvailabilityDto>>> GetSlotAvailability(int id, [FromQuery] DateTime date)
+        {
+            var availability = await _pickupPointService.GetSlotAvailabilityAsync(id, date);
+            return Ok(availability);
+        }
     }
 }

@@ -86,11 +86,17 @@
                                     <ValidationMessage For="() => _orderModel.PickupDate" class="text-danger small mt-1" />
                                 </div>
 
-                                <!-- Visual Time Slot Grid -->
+                                <!-- Visual Time Slot Grid with Capacity -->
                                 <div class="mb-3">
                                     <label class="form-label fw-semibold">3. Select Pickup Time Slot (@_orderModel.PickupDate.ToString("dddd, MMM dd"))</label>
 
-                                    @if (!_availableTimeSlots.Any())
+                                    @if (_isLoadingSlots)
+                                    {
+                                        <div class="text-muted small py-2">
+                                            <span class="spinner-border spinner-border-sm me-1"></span>Checking slot availability...
+                                        </div>
+                                    }
+                                    else if (!_slotAvailabilities.Any())
                                     {
                                         <div class="alert alert-warning small mb-0">
                                             No time slots configured for this store yet.
@@ -99,15 +105,28 @@
                                     else
                                     {
                                         <div class="row row-cols-2 row-cols-sm-3 g-2">
-                                            @foreach (var slot in _availableTimeSlots)
+                                            @foreach (var slot in _slotAvailabilities)
                                             {
                                                 bool isSelectedSlot = _orderModel.PickupTimeRange == slot.TimeRange;
 
                                                 <div class="col">
                                                     <button type="button"
-                                                            class="btn @(isSelectedSlot ? "btn-primary fw-bold shadow-sm" : "btn-outline-primary") w-100 py-2"
+                                                            class="btn @(slot.IsFull ? "btn-outline-secondary opacity-50" : isSelectedSlot ? "btn-primary fw-bold shadow-sm" : "btn-outline-primary") w-100 py-2 d-flex flex-column align-items-center"
+                                                            disabled="@slot.IsFull"
                                                             @onclick="() => SelectTimeSlot(slot.TimeRange)">
-                                                        <i class="bi bi-clock me-1"></i>@slot.TimeRange
+                                                        <span><i class="bi bi-clock me-1"></i>@slot.TimeRange</span>
+                                                        @if (slot.IsFull)
+                                                        {
+                                                            <span class="badge bg-danger mt-1">Full</span>
+                                                        }
+                                                        else if (slot.RemainingCapacity <= 3)
+                                                        {
+                                                            <span class="badge bg-warning text-dark mt-1">@slot.RemainingCapacity left</span>
+                                                        }
+                                                        else
+                                                        {
+                                                            <span class="small @(isSelectedSlot ? "text-white-50" : "text-muted") mt-1">@slot.RemainingCapacity places</span>
+                                                        }
                                                     </button>
                                                 </div>
                                             }
@@ -115,6 +134,7 @@
                                     }
                                     <ValidationMessage For="() => _orderModel.PickupTimeRange" class="text-danger small mt-1" />
                                 </div>
+
                             }
 
 
@@ -200,6 +220,9 @@
     private readonly List<DateTime> _upcomingDays = Enumerable.Range(0, 7)
         .Select(offset => DateTime.Today.AddDays(offset))
         .ToList();
+    private List<TimeSlotAvailabilityDto> _slotAvailabilities = new();
+    private int _selectedStoreId;
+    private bool _isLoadingSlots;
 
     protected override async Task OnInitializedAsync()
     {
@@ -250,10 +273,32 @@
         }
     }
 
-    private void SelectPickupDay(DateTime day)
+    private async Task SelectPickupDay(DateTime day)
     {
         _orderModel.PickupDate = day.Date;
         _orderModel.PickupTimeRange = string.Empty;
+
+        await LoadSlotAvailabilityAsync();
+    }
+
+    private async Task LoadSlotAvailabilityAsync()
+    {
+        if (_selectedStoreId <= 0)
+        {
+            _slotAvailabilities.Clear();
+            return;
+        }
+
+        _isLoadingSlots = true;
+        try
+        {
+            var result = await ClientPickupPointService.GetSlotAvailabilityAsync(_selectedStoreId, _orderModel.PickupDate);
+            _slotAvailabilities = result.ToList();
+        }
+        finally
+        {
+            _isLoadingSlots = false;
+        }
     }
 
     private void SelectTimeSlot(string timeRange)
@@ -261,13 +306,15 @@
         _orderModel.PickupTimeRange = timeRange;
     }
 
-    private void OnPickupStoreChanged(ChangeEventArgs e)
+    private async Task OnPickupStoreChanged(ChangeEventArgs e)
     {
         string selectedLabel = e.Value?.ToString() ?? string.Empty;
         _orderModel.PickupStoreName = selectedLabel;
         _orderModel.PickupTimeRange = string.Empty;
 
         var store = _pickupPoints.FirstOrDefault(p => p.DisplayLabel == selectedLabel);
-        _availableTimeSlots = store?.TimeSlots.Where(ts => ts.IsActive).ToList() ?? new();
+        _selectedStoreId = store?.Id ?? 0;
+
+        await LoadSlotAvailabilityAsync();
     }
 }
