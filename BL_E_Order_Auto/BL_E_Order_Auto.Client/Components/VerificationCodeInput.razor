@@ -1,0 +1,111 @@
+﻿@inject IJSRuntime JS
+
+<div class="d-flex justify-content-center gap-2 my-3">
+    @for (int i = 0; i < 6; i++)
+    {
+        int index = i;
+        <input id="@($"otp-box-{index}")"
+               type="text"
+               inputmode="numeric"
+               pattern="[0-9]*"
+               maxlength="1"
+               class="form-control text-center fw-bold fs-4 border-2"
+               style="width: 48px; height: 56px;"
+               value="@_digits[index]"
+               disabled="@Disabled"
+               @oninput="(e) => HandleInputAsync(index, e)"
+               @onkeydown="(e) => HandleKeyDownAsync(index, e)" />
+    }
+</div>
+
+@code {
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnCompleted { get; set; }
+
+    [Parameter]
+    public bool Disabled { get; set; }
+
+    private readonly string[] _digits = new string[6];
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrEmpty(Value))
+        {
+            Array.Fill(_digits, string.Empty);
+        }
+        else if (Value != string.Concat(_digits))
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                _digits[i] = i < Value.Length && char.IsDigit(Value[i]) ? Value[i].ToString() : string.Empty;
+            }
+        }
+    }
+
+    private async Task HandleInputAsync(int index, ChangeEventArgs e)
+    {
+        string raw = e.Value?.ToString() ?? string.Empty;
+        string digitsOnly = new string(raw.Where(char.IsDigit).ToArray());
+
+        if (digitsOnly.Length == 0)
+        {
+            _digits[index] = string.Empty;
+            await NotifyChangedAsync();
+            return;
+        }
+
+        // Support pasting full 6-digit code into any box
+        if (digitsOnly.Length > 1)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                _digits[i] = i < digitsOnly.Length ? digitsOnly[i].ToString() : string.Empty;
+            }
+
+            await NotifyChangedAsync();
+            int focusIndex = Math.Min(digitsOnly.Length, 5);
+            await FocusBoxAsync(focusIndex);
+            return;
+        }
+
+        _digits[index] = digitsOnly;
+        await NotifyChangedAsync();
+
+        if (index < 5)
+        {
+            await FocusBoxAsync(index + 1);
+        }
+    }
+
+    private async Task HandleKeyDownAsync(int index, KeyboardEventArgs e)
+    {
+        if (e.Key == "Backspace" && string.IsNullOrEmpty(_digits[index]) && index > 0)
+        {
+            _digits[index - 1] = string.Empty;
+            await NotifyChangedAsync();
+            await FocusBoxAsync(index - 1);
+        }
+    }
+
+    private async Task NotifyChangedAsync()
+    {
+        string fullCode = string.Concat(_digits);
+        await ValueChanged.InvokeAsync(fullCode);
+
+        if (fullCode.Length == 6 && OnCompleted.HasDelegate)
+        {
+            await OnCompleted.InvokeAsync(fullCode);
+        }
+    }
+
+    private async Task FocusBoxAsync(int index)
+    {
+        await JS.InvokeVoidAsync("eval", $"document.getElementById('otp-box-{index}')?.focus()");
+    }
+}

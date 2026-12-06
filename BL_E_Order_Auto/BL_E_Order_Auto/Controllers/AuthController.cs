@@ -73,5 +73,43 @@ namespace BL_E_Order_Auto.Controllers
             await _authService.LogoutAsync();
             return Ok();
         }
+
+        /// <summary>
+        /// Sends a verification code.
+        /// </summary>
+        /// <param name="dto">The details required to send the verification code.</param>
+        /// <returns>An action result indicating whether the verification code was sent. Returns 200 OK if successful; otherwise,
+        /// returns 400 Bad Request.</returns>
+        [HttpPost("send-code")]
+        public async Task<IActionResult> SendVerificationCode([FromBody] SendVerificationCodeDto dto)
+        {
+            bool sent = await _authService.SendVerificationCodeAsync(dto);
+            return sent ? Ok() : BadRequest("Unable to send verification code.");
+        }
+
+        /// <summary>
+        /// Verifies an email registration code.
+        /// </summary>
+        /// <param name="dto">The verification code to validate.</param>
+        /// <returns>An <see cref="OkResult"/> if the code is valid; otherwise, a <see cref="BadRequestObjectResult"/>.</returns>
+        [HttpPost("verify-email")]
+        public async Task<IActionResult> VerifyEmail([FromBody] VerifyCodeDto dto)
+        {
+            bool verified = await _authService.VerifyRegistrationCodeAsync(dto);
+            return verified ? Ok() : BadRequest("Invalid or expired verification code.");
+        }
+
+        /// <summary>
+        /// Verifies a password reset code.
+        /// </summary>
+        /// <param name="dto">The verification code to validate.</param>
+        /// <returns>An <see cref="OkResult"/> if the code is valid; otherwise, a <see cref="BadRequestObjectResult"/>.</returns>
+        [HttpPost("verify-reset-code")]
+        public async Task<IActionResult> VerifyResetCode([FromBody] VerifyCodeDto dto)
+        {
+            bool verified = await _authService.VerifyResetPasswordCodeAsync(dto);
+            return verified ? Ok() : BadRequest("Invalid or expired verification code.");
+        }
+
     }
 }

@@ -89,15 +89,8 @@ namespace BL_E_Order_Auto.Controllers
         [AllowAnonymous]
         public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
         {
-            try
-            {
-                bool reset = await _userService.ResetPasswordAsync(dto);
-                return reset ? NoContent() : NotFound("User not found.");
-            }
-            catch (UnauthorizedAccessException)
-            {
-                return Forbid();
-            }
+            bool reset = await _userService.ResetPasswordAsync(dto);
+            return reset ? Ok() : BadRequest("Unable to reset password.");
         }
 
         [HttpGet("me")]

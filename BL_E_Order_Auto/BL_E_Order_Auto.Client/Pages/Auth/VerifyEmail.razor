@@ -1,0 +1,150 @@
+﻿@page "/verify-email"
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+@inject IAuthService AuthService
+@inject NavigationManager Navigation
+@inject ToastService ToastService
+
+<PageTitle>Verify Your Email - Collect & Go</PageTitle>
+
+<div class="container my-5">
+    <div class="row justify-content-center">
+        <div class="col-md-7 col-lg-5">
+            <div class="card shadow border-0 rounded-3">
+                <div class="card-body p-4 p-md-5 text-center">
+
+                    <h3 class="fw-bold text-primary mb-2">
+                        @(IsResetMode ? "Verify Reset Code" : "Verify Your Email")
+                    </h3>
+                    <p class="text-muted small mb-4">
+                        We sent a 6-digit verification code to<br />
+                        <strong class="text-dark">@Email</strong>
+                    </p>
+
+                    <VerificationCodeInput @bind-Value="_code"
+                                           OnCompleted="HandleVerifyAsync"
+                                           Disabled="@_isVerifying" />
+
+                    <div class="d-grid mt-4">
+                        <button type="button"
+                                class="btn btn-primary btn-lg fw-semibold shadow-sm"
+                                disabled="@(_isVerifying || _code.Length != 6)"
+                                @onclick="() => HandleVerifyAsync(_code)">
+                            @if (_isVerifying)
+                            {
+                                <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                                <span>Verifying...</span>
+                            }
+                            else
+                            {
+                                <span>Verify Code</span>
+                            }
+                        </button>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-top small">
+                        <span class="text-muted">Didn't receive the email?</span>
+                        <button type="button"
+                                class="btn btn-link btn-sm fw-semibold text-decoration-none p-0 ms-1"
+                                disabled="@_isResending"
+                                @onclick="HandleResendCodeAsync">
+                            @(_isResending ? "Sending..." : "Resend Code")
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "email")]
+    public string Email { get; set; } = string.Empty;
+
+    [SupplyParameterFromQuery(Name = "mode")]
+    public string? Mode { get; set; }
+
+    private string _code = string.Empty;
+    private bool _isVerifying;
+    private bool _isResending;
+
+    private bool IsResetMode => Mode?.Equals("reset", StringComparison.OrdinalIgnoreCase) == true;
+
+    protected override void OnInitialized()
+    {
+        if (string.IsNullOrWhiteSpace(Email))
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    private async Task HandleVerifyAsync(string submittedCode)
+    {
+        if (_isVerifying || submittedCode.Length != 6)
+            return;
+
+        _isVerifying = true;
+
+        try
+        {
+            var dto = new VerifyCodeDto
+            {
+                Email = Email ?? string.Empty,
+                Code = submittedCode
+            };
+
+            bool isValid = IsResetMode
+                ? await AuthService.VerifyResetPasswordCodeAsync(dto)
+                : await AuthService.VerifyRegistrationCodeAsync(dto);
+
+            if (isValid)
+            {
+                if (IsResetMode)
+                {
+                    ToastService.ShowSuccess("Code verified! You can now set your new password.");
+                    Navigation.NavigateTo($"/reset-password?email={Uri.EscapeDataString(Email)}&verified=true");
+                }
+                else
+                {
+                    ToastService.ShowSuccess("Email verified successfully! You can now sign in.");
+                    Navigation.NavigateTo("/login");
+                }
+            }
+            else
+            {
+                ToastService.ShowError("Invalid or expired 6-digit code. Please try again.");
+                _code = string.Empty;
+            }
+        }
+        finally
+        {
+            _isVerifying = false;
+        }
+    }
+
+    private async Task HandleResendCodeAsync()
+    {
+        _isResending = true;
+        try
+        {
+            bool sent = await ClientAuthService.SendVerificationCodeAsync(new SendVerificationCodeDto
+            {
+                Email = Email,
+                Purpose = IsResetMode ? "ResetPassword" : "Register"
+            });
+
+            if (sent)
+            {
+                ToastService.ShowSuccess("A new 6-digit verification code has been sent.");
+            }
+            else
+            {
+                ToastService.ShowError("Unable to resend verification code.");
+            }
+        }
+        finally
+        {
+            _isResending = false;
+        }
+    }
+}

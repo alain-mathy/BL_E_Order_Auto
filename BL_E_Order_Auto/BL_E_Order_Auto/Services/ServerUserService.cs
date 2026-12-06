@@ -214,11 +214,17 @@ namespace BL_E_Order_Auto.Services
 
         public async Task<bool> ResetPasswordAsync(ResetPasswordDto dto)
         {
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == dto.Email);
+            string normalizedEmail = dto.Email.Trim().ToLowerInvariant();
+            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == normalizedEmail && !u.IsDeleted);
+
             if (user == null)
                 return false;
 
+            // Use your existing password hashing helper here
             user.PasswordHash = _passwordHasher.HashPassword(dto.NewPassword);
+            user.IsEmailConfirmed = true;
+            user.UpdatedAt = DateTime.UtcNow;
+
             await _context.SaveChangesAsync();
             return true;
         }

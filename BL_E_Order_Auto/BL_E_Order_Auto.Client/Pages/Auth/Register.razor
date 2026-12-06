@@ -213,8 +213,9 @@
 
             if (success)
             {
-                // Redirect user to login page after a successful registration workflow
-                Navigation.NavigateTo("/login");
+                ToastService.ShowSuccess("Account created! Please enter the 6-digit code sent to your email.");
+                Navigation.NavigateTo($"/verify-email?email={Uri.EscapeDataString(_registerModel.Email)}&mode=register");
+
             }
             else
             {
