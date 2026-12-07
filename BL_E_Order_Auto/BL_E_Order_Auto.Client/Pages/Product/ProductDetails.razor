@@ -1,0 +1,318 @@
+﻿@page "/products/{ProductId:int}"
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>@(_product?.Name ?? "Product Details") - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <div class="mb-4">
+        <a href="/" class="btn btn-outline-secondary btn-sm fw-semibold">
+            &larr; Back to Catalog
+        </a>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (_product == null)
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <h5 class="fw-bold mb-2">Product not found</h5>
+                <p class="text-muted mb-4">This product does not exist or is no longer available.</p>
+                <a href="/" class="btn btn-primary fw-semibold">Return to Store</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        int currentStock = CurrentStock;
+        int remainingStock = Math.Max(0, currentStock - (currentStock > 0 ? _selectedQty : 0));
+        string stockUnitWord = _isPackSelected ? "packs" : "units";
+
+        <div class="card shadow-sm border-0 rounded-3 mb-5">
+            <div class="card-body p-4 p-lg-5">
+                <div class="row g-4 g-lg-5 align-items-center">
+
+                    <!-- Left Column: Image, Promo & Wishlist Heart -->
+                    <div class="col-md-5">
+                        <div class="ratio ratio-4x3 bg-light rounded-3 overflow-hidden position-relative border">
+                            @if (_product.ActivePromotion != null)
+                            {
+                                <span class="badge bg-danger position-absolute top-0 start-0 m-3 fs-6 shadow-sm" style="z-index: 5;">
+                                    -@_product.ActivePromotion.DiscountPercentage.ToString("0.##")% • @_product.ActivePromotion.Title
+                                </span>
+                            }
+
+                            @if (_isCustomer)
+                            {
+                                <button type="button"
+                                        class="btn btn-light rounded-circle shadow-sm position-absolute top-0 end-0 m-3 d-flex align-items-center justify-content-center"
+                                        style="width: 42px; height: 42px; z-index: 5;"
+                                        title="@(_isFavorite ? "Remove from my list" : "Add to my list")"
+                                        @onclick="ToggleWishlistAsync">
+                                    <span class="@(_isFavorite ? "text-danger fs-4" : "text-secondary fs-4")">
+                                        @(_isFavorite ? "♥" : "♡")
+                                    </span>
+                                </button>
+                            }
+
+                            @if (!string.IsNullOrEmpty(_product.ImageUrl))
+                            {
+                                <img src="@_product.ImageUrl"
+                                     class="object-fit-cover w-100 h-100 @(remainingStock <= 0 ? "opacity-50" : "")"
+                                     alt="@_product.Name" />
+                            }
+                            else
+                            {
+                                <div class="d-flex align-items-center justify-content-center text-muted">
+                                    <span>No Image Available</span>
+                                </div>
+                            }
+
+                            @if (remainingStock <= 0)
+                            {
+                                <div class="position-absolute top-50 start-50 translate-middle w-100 text-center">
+                                    <span class="badge bg-danger fs-5 px-4 py-2 shadow">Out of Stock</span>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Details, Format, Stock, Price & Add to Cart -->
+                    <div class="col-md-7">
+                        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span class="badge bg-light text-primary border">@_product.CategoryName</span>
+                            @if (!string.IsNullOrWhiteSpace(_product.Brand))
+                            {
+                                <span class="text-muted small fw-semibold">@_product.Brand</span>
+                            }
+                            @if (_product.NutriScore != NutriScore.None)
+                            {
+                                <span class="badge @GetNutriScoreBadgeClass(_product.NutriScore)">
+                                    Nutri-Score @_product.NutriScore
+                                </span>
+                            }
+
+                        </div>
+
+                        <h2 class="fw-bold mb-2">@_product.Name</h2>
+
+                        @if (!string.IsNullOrWhiteSpace(_product.Description))
+                        {
+                            <p class="text-muted mb-4">@_product.Description</p>
+                        }
+                        else
+                        {
+                            <p class="text-muted fst-italic mb-4">Fresh quality product selected by Collect & Go.</p>
+                        }
+
+                        <!-- Unit vs Pack Selector -->
+                        @if (_product.IsSoldByUnit && _product.HasPackOption && _product.PackPrice.HasValue)
+                        {
+                            <div class="mb-3" style="max-width: 340px;">
+                                <label class="form-label small fw-semibold text-muted mb-1">Select Format</label>
+                                <div class="btn-group w-100" role="group">
+                                    <button type="button"
+                                            class="btn @(!_isPackSelected ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => SetPackMode(false)">
+                                        Unit (@_product.UnitLabel)
+                                    </button>
+                                    <button type="button"
+                                            class="btn @(_isPackSelected ? "btn-primary" : "btn-outline-primary")"
+                                            @onclick="() => SetPackMode(true)">
+                                        @(_product.PackLabel ?? $"Pack of {_product.PackQuantity}")
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-muted small mb-3">
+                                Format: <strong>@(_isPackSelected ? (_product.PackLabel ?? $"Pack of {_product.PackQuantity}") : _product.UnitLabel)</strong>
+                            </div>
+                        }
+
+                        <!-- Stock Availability -->
+                        <div class="mb-3">
+                            @if (currentStock <= 0 || remainingStock <= 0)
+                            {
+                                <span class="text-danger fw-semibold">Out of stock</span>
+                            }
+                            else if (remainingStock <= 10)
+                            {
+                                <span class="text-warning text-dark fw-semibold">Only @remainingStock @stockUnitWord left</span>
+                            }
+                            else
+                            {
+                                <span class="text-success fw-semibold">@remainingStock @stockUnitWord available</span>
+                            }
+                        </div>
+
+                        <!-- Price -->
+                        <div class="mb-4">
+                            @if (_isPackSelected && _product.PackPrice.HasValue)
+                            {
+                                @if (_product.ActivePromotion != null && _product.EffectivePackPrice.HasValue)
+                                {
+                                    <span class="text-muted text-decoration-line-through fs-5 me-2">@($"{_product.PackPrice.Value:0.00} €")</span>
+                                    <span class="fw-bold fs-2 text-danger">@($"{_product.EffectivePackPrice.Value:0.00} €")</span>
+                                }
+                                else
+                                {
+                                    <span class="fw-bold fs-2 text-primary">@($"{_product.PackPrice.Value:0.00} €")</span>
+                                }
+                            }
+                            else
+                            {
+                                @if (_product.ActivePromotion != null)
+                                {
+                                    <span class="text-muted text-decoration-line-through fs-5 me-2">@($"{_product.UnitPrice:0.00} €")</span>
+                                    <span class="fw-bold fs-2 text-danger">@($"{_product.EffectiveUnitPrice:0.00} €")</span>
+                                }
+                                else
+                                {
+                                    <span class="fw-bold fs-2 text-primary">@($"{_product.UnitPrice:0.00} €")</span>
+                                }
+                            }
+                            (incl. @_product.VatRate.ToString("0.##")% VAT)
+                            @if (currentStock <= 0)
+                            {
+                                <button type="button" class="btn btn-secondary btn-lg px-5" disabled>Out of Stock</button>
+                            }
+                            else
+                            {
+                                <div class="d-flex flex-wrap gap-3 align-items-center" style="max-width: 420px;">
+                                    <div class="input-group" style="width: 130px;">
+                                        <button type="button" class="btn btn-outline-secondary" disabled="@(_selectedQty <= 1)" @onclick="DecrementQty">-</button>
+                                        <input type="text" class="form-control text-center fw-bold" value="@_selectedQty" readonly />
+                                        <button type="button" class="btn btn-outline-secondary" disabled="@(_selectedQty >= currentStock)" @onclick="IncrementQty">+</button>
+                                    </div>
+                                    <button type="button" class="btn btn-primary btn-lg fw-semibold flex-grow-1 shadow-sm" @onclick="AddToCartAsync">
+                                        Add to Cart
+                                    </button>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            @if (_relatedProducts.Any())
+            {
+                <div class="mt-5">
+                    <h4 class="fw-bold text-primary mb-3">More in @_product.CategoryName</h4>
+                    <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4">
+                        @foreach (var item in _relatedProducts)
+                        {
+                            <div class="col">
+                                <ProductCard Product="item"
+                                             ShowWishlistButton="@_isCustomer"
+                                             IsFavorite="@_wishlistIds.Contains(item.Id)"
+                                             OnToggleWishlist="ToggleRelatedWishlistAsync"
+                                             OnAddToCart="AddRelatedToCartAsync" />
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public int ProductId { get; set; }
+
+    private ProductDto? _product;
+    private List<ProductDto> _relatedProducts = new();
+    private HashSet<int> _wishlistIds = new();
+    private bool _isLoading = true;
+    private bool _isCustomer;
+    private bool _isFavorite;
+    private bool _isPackSelected;
+    private int _selectedQty = 1;
+
+    private int CurrentStock => _product == null ? 0 : (_isPackSelected ? (_product.PackStockQuantity ?? 0) : _product.StockQuantity);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _isLoading = true;
+        _selectedQty = 1;
+        _isPackSelected = false;
+
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            _isCustomer = authState.User.Identity?.IsAuthenticated == true && !authState.User.IsInRole("Admin");
+
+            _product = await ClientProductService.GetByIdAsync(ProductId);
+            if (_product != null)
+            {
+                if (!_product.IsSoldByUnit && _product.HasPackOption) _isPackSelected = true;
+
+                if (_isCustomer)
+                {
+                    _wishlistIds = await ClientWishlistService.GetMyWishlistProductIdsAsync();
+                    _isFavorite = _wishlistIds.Contains(_product.Id);
+                }
+
+                var all = await ClientProductService.GetAllAsync();
+                _relatedProducts = all.Where(p => p.IsAvailable && p.CategoryId == _product.CategoryId && p.Id != _product.Id).Take(4).ToList();
+            }
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+
+    private void SetPackMode(bool isPack) { _isPackSelected = isPack; _selectedQty = 1; }
+    private void IncrementQty() { if (_selectedQty < CurrentStock) _selectedQty++; }
+    private void DecrementQty() { if (_selectedQty > 1) _selectedQty--; }
+
+    private async Task AddToCartAsync()
+    {
+        if (_product == null) return;
+        if (await ClientCartService.AddItemAsync(new AddToCartDto { ProductId = _product.Id, IsPack = _isPackSelected, Quantity = _selectedQty }))
+        {
+            ToastService.ShowSuccess($"Added {_selectedQty} x {_product.Name} to your cart.");
+            _selectedQty = 1;
+        }
+        else ToastService.ShowError("Unable to add item. Check available stock.");
+    }
+
+    private async Task ToggleWishlistAsync()
+    {
+        if (_product == null) return;
+        _isFavorite = await ClientWishlistService.ToggleProductAsync(_product.Id);
+        if (_isFavorite) { _wishlistIds.Add(_product.Id); ToastService.ShowSuccess($"{_product.Name} added to your list."); }
+        else { _wishlistIds.Remove(_product.Id); ToastService.ShowInfo($"{_product.Name} removed from your list."); }
+    }
+
+    private async Task ToggleRelatedWishlistAsync(ProductDto item)
+    {
+        if (await ClientWishlistService.ToggleProductAsync(item.Id)) { _wishlistIds.Add(item.Id); ToastService.ShowSuccess($"{item.Name} added to your list."); }
+        else { _wishlistIds.Remove(item.Id); ToastService.ShowInfo($"{item.Name} removed from your list."); }
+    }
+
+    private async Task AddRelatedToCartAsync((ProductDto Product, bool IsPack, int Quantity) item)
+    {
+        if (await ClientCartService.AddItemAsync(new AddToCartDto { ProductId = item.Product.Id, IsPack = item.IsPack, Quantity = item.Quantity }))
+            ToastService.ShowSuccess($"Added {item.Quantity} x {item.Product.Name} to your cart.");
+        else ToastService.ShowError("Unable to add item. Check available stock.");
+    }
+
+    private static string GetNutriScoreBadgeClass(NutriScore score) => score switch
+    {
+        NutriScore.A => "bg-success",
+        NutriScore.B => "bg-info text-dark",
+        NutriScore.C => "bg-warning text-dark",
+        NutriScore.D => "bg-orange text-dark",
+        NutriScore.E => "bg-danger",
+        _ => "bg-secondary"
+    };
+}

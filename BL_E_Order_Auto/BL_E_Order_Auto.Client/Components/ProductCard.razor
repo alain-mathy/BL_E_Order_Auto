@@ -23,9 +23,11 @@
     <div class="ratio ratio-4x3 bg-light rounded-top overflow-hidden position-relative">
         @if (!string.IsNullOrEmpty(Product.ImageUrl))
         {
+            <a href="/products/@Product.Id" class="text-decoration-none text-dark">
             <img src="@Product.ImageUrl"
                  class="card-img-top object-fit-cover @(RemainingStock <= 0 ? "opacity-50" : "")"
                  alt="@Product.Name" />
+            </a>
         }
         else
         {
