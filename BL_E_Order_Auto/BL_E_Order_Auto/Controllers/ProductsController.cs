@@ -11,10 +11,12 @@ namespace BL_E_Order_Auto.Controllers
     public class ProductsController : ControllerBase
     {
         private readonly IProductService _productService;
+        private readonly IAISearchService _aiSearchService;
 
-        public ProductsController(IProductService productService)
+        public ProductsController(IProductService productService, IAISearchService aiSearchService)
         {
             _productService = productService;
+            _aiSearchService = aiSearchService;
         }
 
         [HttpGet]
@@ -62,5 +64,14 @@ namespace BL_E_Order_Auto.Controllers
             bool deleted = await _productService.DeleteAsync(id);
             return deleted ? NoContent() : NotFound();
         }
+
+        [HttpGet("ai-search")]
+        [AllowAnonymous]
+        public async Task<ActionResult<IEnumerable<ProductDto>>> AiSearch([FromQuery] string query)
+        {
+            var results = await _aiSearchService.SearchProductsWithAiAsync(query);
+            return Ok(results);
+        }
+
     }
 }
