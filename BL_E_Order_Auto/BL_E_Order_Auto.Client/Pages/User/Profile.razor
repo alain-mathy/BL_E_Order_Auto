@@ -91,6 +91,13 @@
                             </div>
 
                             <h5 class="fw-bold mb-3 pb-2 border-bottom">Address</h5>
+                            <!-- REUSABLE PREDICTIVE ADDRESS SEARCH FIELD -->
+                            <div class="col-12 mb-3">
+                                <AddressAutocomplete Label="Search your address (Auto-complete)"
+                                                     Placeholder="Start typing to update your address (e.g., 10 Rue de la Paix)..."
+                                                     DefaultValue="@_initialAddressQuery"
+                                                     OnAddressSelected="HandleAddressMapping" />
+                            </div>
 
                             <div class="row g-3 mb-3">
                                 <div class="col-md-9">
@@ -169,6 +176,7 @@
     private bool _showDeleteConfirmation;
     private string? _successMessage;
     private string? _errorMessage;
+    private string _initialAddressQuery = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
@@ -284,4 +292,16 @@
         }
     }
 
+    /// <summary>
+    /// Event callback method executed when an address item layout is chosen from the auto-complete dropdown.
+    /// Maps properties directly onto the local user database tracker model reference.
+    /// </summary>
+    /// <param name="selectedAddress">The structural address DTO layer object resolved by the remote proxy engine.</param>
+    private void HandleAddressMapping(ProxyAddressItem selectedAddress)
+    {
+        _updateModel.Street = selectedAddress.Street;
+        _updateModel.HouseNumber = selectedAddress.HouseNumber;
+        _updateModel.PostalCode = selectedAddress.PostalCode;
+        _updateModel.City = selectedAddress.City;
+    }
 }

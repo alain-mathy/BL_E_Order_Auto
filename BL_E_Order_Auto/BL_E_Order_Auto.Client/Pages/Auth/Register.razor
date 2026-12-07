@@ -17,7 +17,7 @@
                             <i class="bi bi-exclamation-triangle-fill me-2"></i>
                             <div>@_errorMessage</div>
                         </div>
-                    }
+                    } 
 
                     <EditForm Model="_registerModel" OnValidSubmit="HandleRegisterAsync" FormName="RegisterForm">
                         <DataAnnotationsValidator />
@@ -135,6 +135,13 @@
                         </div>
 
                         <h5 class="text-secondary border-bottom pb-2 my-4 fw-bold">Address Details (Optional)</h5>
+                        <!-- PREDICTIVE ADDRESS SEARCH FIELD -->
+                        <div class="mb-4 position-relative">
+                            <AddressAutocomplete Label="Search your address (Auto-complete)"
+                                                 Placeholder="Start typing to update your address (e.g., 10 Rue de la Paix)..."
+                                                 DefaultValue="@_initialAddressQuery"
+                                                 OnAddressSelected="HandleAddressMapping" />
+                        </div>
 
                         <!-- Street & House Number -->
                         <div class="row g-3 mb-3">
@@ -195,6 +202,7 @@
     private string? _errorMessage;
     private bool _isSubmitting;
     private bool _showPassword;
+    private string _initialAddressQuery = string.Empty;
 
     private bool HasMinLength => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Length >= 8;
     private bool HasUpperCase => !string.IsNullOrEmpty(_registerModel.Password) && _registerModel.Password.Any(char.IsUpper);
@@ -230,6 +238,19 @@
         {
             _isSubmitting = false;
         }
+    }
+
+    /// <summary>
+    /// Event callback method executed when an address item layout is chosen from the auto-complete dropdown.
+    /// Maps properties directly onto the local user database tracker model reference.
+    /// </summary>
+    /// <param name="selectedAddress">The structural address DTO layer object resolved by the remote proxy engine.</param>
+    private void HandleAddressMapping(ProxyAddressItem selectedAddress)
+    {
+        _registerModel.Street = selectedAddress.Street;
+        _registerModel.HouseNumber = selectedAddress.HouseNumber;
+        _registerModel.PostalCode = selectedAddress.PostalCode;
+        _registerModel.City = selectedAddress.City;
     }
 
     private void TogglePasswordVisibility()

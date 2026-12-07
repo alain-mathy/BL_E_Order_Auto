@@ -18,5 +18,6 @@ namespace BL_E_Order_Auto.Shared.DTOs.User
         public string RoleName { get; set; } = string.Empty;
         public DateTime CreatedAt { get; set; }
         public DateTime? LastLogin { get; set; }
+        public bool IsDeleted { get; set; }
     }
 }

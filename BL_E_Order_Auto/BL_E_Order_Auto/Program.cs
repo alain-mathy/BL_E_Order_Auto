@@ -49,6 +49,7 @@ builder.Services.AddScoped<IOrderService, ServerOrderService>();
 builder.Services.AddScoped<IPickupPointService, ServerPickupPointService>();
 builder.Services.AddScoped<IEmailService, ServerMigaduEmailService>();
 builder.Services.AddScoped<IWishlistService, ServerWishlistService>();
+builder.Services.AddScoped<IDashboardService, ServerDashboardService>();
 
 builder.Services.AddScoped<ToastService>();
 
@@ -94,6 +95,8 @@ builder.Services.AddCascadingAuthenticationState();
 // Core Framework Services
 builder.Services.AddAuthorization();
 builder.Services.AddControllers();
+
+builder.Services.AddHttpClient();
 
 // OpenAPI Generation (Required for Scalar in .NET 9+)
 builder.Services.AddOpenApi();

@@ -1,0 +1,123 @@
+﻿@implements IDisposable
+
+<div class="mb-4 position-relative">
+    <label class="form-label small fw-bold text-primary">🔍 @Label</label>
+    <input type="text"
+           class="form-control"
+           placeholder="@Placeholder"
+           @bind="_searchQuery"
+           @oninput="OnSearchInput"
+           @onfocus="() => _showDropdown = true" />
+            
+    @if (_isSearching)
+    {
+        <div class="spinner-border spinner-border-sm text-primary position-absolute end-0 top-0 mt-5 me-3" role="status"></div>
+    }
+
+    @if (_showDropdown && _searchResults.Any())
+    {
+        <ul class="list-group position-absolute w-100 shadow-sm mt-1" style="z-index: 1050; max-height: 250px; overflow-y: auto;">
+            @foreach (var address in _searchResults)
+            {
+                <button type="button"
+                        class="list-group-item list-group-item-action text-start small py-2"
+                        @onclick="() => SelectAddress(address)">
+                    @address.FullDisplayName
+                </button>
+            }
+        </ul>
+    }
+    else if (_showDropdown && !string.IsNullOrWhiteSpace(_searchQuery) && _searchQuery.Length >= 3 && !_isSearching)
+    {
+        <ul class="list-group position-absolute w-100 shadow-sm mt-1" style="z-index: 1050;">
+            <li class="list-group-item list-group-item-light text-muted small py-2">❌ No address found</li>
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Search your address (Auto-complete)";
+    [Parameter] public string Placeholder { get; set; } = "Start typing your address...";
+    [Parameter] public string DefaultValue { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Event triggered when an address is selected. It returns the structured address DTO to the parent component.
+    /// </summary>
+    [Parameter] public EventCallback<ProxyAddressItem> OnAddressSelected { get; set; }
+
+    private string _searchQuery = string.Empty;
+    private List<ProxyAddressItem> _searchResults = new();
+    private bool _isSearching;
+    private bool _showDropdown;
+
+    private System.Threading.Timer? _debounceTimer;
+    private CancellationTokenSource? _cts;
+
+    protected override void OnParametersSet()
+    {
+        // Initializes the search input text with an existing address display name if provided (useful for UpdateUser)
+        if (!string.IsNullOrEmpty(DefaultValue) && string.IsNullOrEmpty(_searchQuery))
+        {
+            _searchQuery = DefaultValue;
+        }
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        _searchQuery = e.Value?.ToString() ?? string.Empty;
+        _debounceTimer?.Dispose();
+
+        if (_searchQuery.Length < 3)
+        {
+            _searchResults.Clear();
+            _showDropdown = false;
+            StateHasChanged();
+            return;
+        }
+
+        _showDropdown = true;
+        _debounceTimer = new System.Threading.Timer(async _ =>
+        {
+            await InvokeAsync(TriggerAddressSearch);
+        }, null, 300, System.Threading.Timeout.Infinite);
+    }
+
+    private async Task TriggerAddressSearch()
+    {
+        _cts?.Cancel();
+        _cts = new CancellationTokenSource();
+        _isSearching = true;
+        StateHasChanged();
+
+        try
+        {
+            _searchResults = await AddressClientService.SearchAddressesAsync(_searchQuery, _cts.Token);
+        }
+        catch (Exception)
+        {
+            _searchResults.Clear();
+        }
+        finally
+        {
+            _isSearching = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task SelectAddress(ProxyAddressItem selectedAddress)
+    {
+        _searchQuery = selectedAddress.FullDisplayName;
+        _showDropdown = false;
+        _searchResults.Clear();
+
+        // Notify the parent component and pass the full data object
+        await OnAddressSelected.InvokeAsync(selectedAddress);
+    }
+
+    public void Dispose()
+    {
+        _debounceTimer?.Dispose();
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

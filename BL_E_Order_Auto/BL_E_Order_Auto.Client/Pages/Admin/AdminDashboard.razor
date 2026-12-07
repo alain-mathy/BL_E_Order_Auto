@@ -1,0 +1,231 @@
+﻿@page "/admin/dashboard"
+
+@attribute [Authorize(Roles = "Admin")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+<PageTitle>Admin Dashboard - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Store Dashboard</h2>
+            <p class="text-muted small mb-0">Real-time overview of sales, today's pickups, and stock alerts</p>
+        </div>
+        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" @onclick="LoadDashboardAsync" disabled="@_isLoading">
+            Refresh Data
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else
+    {
+        <!-- KPI Summary Cards -->
+        <div class="row g-3 mb-4">
+            <div class="col-sm-6 col-xl-3">
+                <div class="card shadow-sm border-0 rounded-3 h-100 border-start border-primary border-4">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">Total Revenue</div>
+                        <div class="fs-3 fw-bold text-primary">@($"{_data.TotalRevenueInclVat:0.00} €")</div>
+                        <div class="small text-success mt-1">Today: @($"{_data.TodayRevenueInclVat:0.00} €")</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-xl-3">
+                <div class="card shadow-sm border-0 rounded-3 h-100 border-start border-success border-4">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">Today's Pickups</div>
+                        <div class="fs-3 fw-bold text-success">@_data.TodayPickupsCount</div>
+                        <div class="small text-muted mt-1">Scheduled for @DateTime.Today.ToString("MMM dd")</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-xl-3">
+                <div class="card shadow-sm border-0 rounded-3 h-100 border-start border-warning border-4">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">Active Orders</div>
+                        <div class="fs-3 fw-bold text-dark">@_data.TotalOrdersCount</div>
+                        <div class="small text-warning text-dark mt-1">@_data.PendingPreparationCount awaiting preparation</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6 col-xl-3">
+                <div class="card shadow-sm border-0 rounded-3 h-100 border-start border-info border-4">
+                    <div class="card-body">
+                        <div class="text-muted small fw-semibold text-uppercase mb-1">Customers</div>
+                        <div class="fs-3 fw-bold text-dark">@_data.ActiveCustomersCount</div>
+                        <div class="small text-muted mt-1">Registered active accounts</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4 mb-4">
+
+            <!-- Low Stock Alerts -->
+            <div class="col-lg-6">
+                <div class="card shadow-sm border-0 rounded-3 h-100">
+                    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                        <h6 class="fw-bold mb-0 text-danger">Low Stock Alerts</h6>
+                        <a href="/admin/products" class="btn btn-outline-secondary btn-sm">Manage Stock</a>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (!_data.LowStockProducts.Any())
+                        {
+                            <div class="p-4 text-center text-muted small">All products have healthy stock levels.</div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0 small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-3">Product</th>
+                                            <th>Category</th>
+                                            <th class="text-end pe-3">Remaining Stock</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in _data.LowStockProducts)
+                                        {
+                                            <tr>
+                                                <td class="ps-3 fw-semibold">@item.ProductName</td>
+                                                <td class="text-muted">@item.CategoryName</td>
+                                                <td class="text-end pe-3">
+                                                    <span class="badge @(item.UnitStock == 0 ? "bg-danger" : "bg-warning text-dark")">
+                                                        @item.UnitStock units
+                                                    </span>
+                                                    @if (item.HasPackOption)
+                                                    {
+                                                        <span class="badge @((item.PackStock ?? 0) == 0 ? "bg-danger" : "bg-secondary") ms-1">
+                                                            @(item.PackStock ?? 0) packs
+                                                        </span>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Top 5 Best Selling Products -->
+            <div class="col-lg-6">
+                <div class="card shadow-sm border-0 rounded-3 h-100">
+                    <div class="card-header bg-white py-3">
+                        <h6 class="fw-bold mb-0 text-primary">Top 5 Best-Selling Products</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        @if (!_data.TopSellingProducts.Any())
+                        {
+                            <div class="p-4 text-center text-muted small">No sales recorded yet.</div>
+                        }
+                        else
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover align-middle mb-0 small">
+                                    <thead class="table-light">
+                                        <tr>
+                                            <th class="ps-3">Product</th>
+                                            <th class="text-center">Sold Qty</th>
+                                            <th class="text-end pe-3">Revenue</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var top in _data.TopSellingProducts)
+                                        {
+                                            <tr>
+                                                <td class="ps-3 fw-semibold">@top.ProductName</td>
+                                                <td class="text-center"><span class="badge bg-primary">@top.TotalQuantitySold</span></td>
+                                                <td class="text-end pe-3 fw-bold">@($"{top.TotalRevenueInclVat:0.00} €")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Today's Scheduled Pickups -->
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h6 class="fw-bold mb-0">Today's Scheduled Pickups (@DateTime.Today.ToString("dddd, MMM dd"))</h6>
+                <a href="/admin/orders" class="btn btn-outline-primary btn-sm">All Orders</a>
+            </div>
+            <div class="card-body p-0">
+                @if (!_data.TodayPickupOrders.Any())
+                {
+                    <div class="p-4 text-center text-muted small">No pickups scheduled for today.</div>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th class="ps-3">Time Slot</th>
+                                    <th>Order #</th>
+                                    <th>Customer</th>
+                                    <th>Store</th>
+                                    <th>Status</th>
+                                    <th class="text-end pe-3">Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var order in _data.TodayPickupOrders)
+                                {
+                                    @order.PickupTimeRange
+                                    @order.OrderNumber
+                                    @order.CustomerName
+                                    @order.PickupStoreName
+                                    @order.Status
+                                    @($"{order.GrandTotalInclVat:0.00} €")
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+
+@code {
+    private AdminDashboardDto _data = new();
+    private bool _isLoading = true;
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardAsync();
+    }
+    private async Task LoadDashboardAsync()
+    {
+        _isLoading = true;
+        try
+        {
+            _data = await ClientDashboardService.GetAdminDashboardAsync();
+        }
+        catch (Exception ex)
+        {
+            ToastService.ShowError($"Failed to load dashboard data: {ex.Message}");
+        }
+        finally
+        {
+            _isLoading = false;
+        }
+    }
+}

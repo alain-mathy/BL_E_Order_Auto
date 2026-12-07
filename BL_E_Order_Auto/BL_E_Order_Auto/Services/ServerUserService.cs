@@ -61,7 +61,8 @@ namespace BL_E_Order_Auto.Services
                     City = u.City,
                     RoleName = u.Role.Name,
                     CreatedAt = u.CreatedAt,
-                    LastLogin = u.LastLogin
+                    LastLogin = u.LastLogin,
+                    IsDeleted = u.IsDeleted
                 })
                 .ToListAsync();
         }

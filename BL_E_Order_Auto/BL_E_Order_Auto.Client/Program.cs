@@ -30,6 +30,8 @@ builder.Services.AddScoped<ICartService>(sp => sp.GetRequiredService<ClientCartS
 builder.Services.AddScoped<IOrderService, ClientOrderService>();
 builder.Services.AddScoped<IPickupPointService, ClientPickupPointService>();
 builder.Services.AddScoped<IWishlistService, ClientWishlistService>();
+builder.Services.AddScoped<IDashboardService, ClientDashboardService>();
+builder.Services.AddScoped<IAddressService, ClientAddressService>();
 
 builder.Services.AddScoped<ToastService>();
 

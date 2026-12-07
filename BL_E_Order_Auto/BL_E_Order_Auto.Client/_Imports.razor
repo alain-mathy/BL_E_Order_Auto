@@ -12,6 +12,9 @@
 @using BL_E_Order_Auto.Shared.DTOs.Cart
 @using BL_E_Order_Auto.Shared.DTOs.Orders
 @using BL_E_Order_Auto.Shared.DTOs.PickupPoints
+@using BL_E_Order_Auto.Shared.DTOs.Dashboard
+@using BL_E_Order_Auto.Shared.DTOs.Address
+@using BL_E_Order_Auto.Client.Pages.Product
 @using BL_E_Order_Auto.Shared.Enums
 @using BL_E_Order_Auto.Shared.Interfaces
 @using Microsoft.AspNetCore.Authorization
@@ -22,7 +25,6 @@
 @using Microsoft.AspNetCore.Components.Web.Virtualization
 @using Microsoft.JSInterop
 @using static Microsoft.AspNetCore.Components.Web.RenderMode
-@using BL_E_Order_Auto.Client.Pages.Product
 
 @inject IAuthService ClientAuthService
 @inject IUserService ClientUserService
@@ -34,6 +36,8 @@
 @inject IOrderService ClientOrderService
 @inject IPickupPointService ClientPickupPointService
 @inject IWishlistService ClientWishlistService
+@inject IDashboardService ClientDashboardService
+@inject IAddressService AddressClientService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthStateProvider
