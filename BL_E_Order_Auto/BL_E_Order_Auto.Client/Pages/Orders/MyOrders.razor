@@ -15,7 +15,7 @@
             <i class="bi bi-basket me-1"></i>New Order
         </a>
     </div>
-
+    
     @if (_isLoading)
     {
         <div class="text-center my-5 py-5">
@@ -108,7 +108,15 @@
                                                         <span>Reorder</span>
                                                     }
                                                 </button>
-
+                                                @if (order.Status == OrderStatus.Pending)
+                                                {
+                                                    <button type="button"
+                                                            class="btn btn-outline-danger btn-sm"
+                                                            disabled="@(_cancellingOrderId == order.Id)"
+                                                            @onclick="() => PromptCancelOrder(order)">
+                                                        Cancel Order
+                                                    </button>
+                                                }
                                                 <div class="d-flex align-items-center gap-2">
                                                     <button type="button"
                                                             class="btn btn-outline-primary btn-sm"
@@ -149,11 +157,40 @@
 
 </div>
 
+@if (_orderToCancel != null)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-danger">Cancel Order @_orderToCancel.OrderNumber</h5>
+                    <button type="button" class="btn-close" @onclick="() => _orderToCancel = null"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="mb-0">
+                        Are you sure you want to cancel order <strong>@_orderToCancel.OrderNumber</strong>?
+                        All items will be released back to store stock.
+                    </p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _orderToCancel = null">Keep Order</button>
+                    <button type="button" class="btn btn-danger btn-sm fw-semibold" disabled="@(_cancellingOrderId != null)" @onclick="ConfirmCancelOrderAsync">
+                        @(_cancellingOrderId != null ? "Cancelling..." : "Yes, Cancel Order")
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
 @code {
     private List<OrderDto> _orders = new();
     private bool _isLoading = true;
     private int? _sendingOrderId;
     private int? _reorderingOrderId;
+    private OrderDto? _orderToCancel;
+    private int? _cancellingOrderId;
 
     protected override async Task OnInitializedAsync()
     {
@@ -255,6 +292,37 @@
         finally
         {
             _reorderingOrderId = null;
+        }
+    }
+
+    private void PromptCancelOrder(OrderDto order)
+    {
+        _orderToCancel = order;
+    }
+
+    private async Task ConfirmCancelOrderAsync()
+    {
+        if (_orderToCancel == null)
+            return;
+
+        _cancellingOrderId = _orderToCancel.Id;
+        try
+        {
+            bool cancelled = await ClientOrderService.CancelMyOrderAsync(_orderToCancel.Id);
+            if (cancelled)
+            {
+                _orderToCancel.Status = OrderStatus.Cancelled;
+                ToastService.ShowSuccess($"Order {_orderToCancel.OrderNumber} has been cancelled.");
+                _orderToCancel = null;
+            }
+            else
+            {
+                ToastService.ShowError("Unable to cancel this order. Preparation may have already started.");
+            }
+        }
+        finally
+        {
+            _cancellingOrderId = null;
         }
     }
 }

@@ -115,5 +115,15 @@ namespace BL_E_Order_Auto.Controllers
             return Ok(result);
         }
 
+        [HttpPost("{id:int}/cancel")]
+        public async Task<IActionResult> CancelMyOrder(int id)
+        {
+            bool cancelled = await _orderService.CancelMyOrderAsync(id);
+            return cancelled
+                ? Ok()
+                : BadRequest("This order cannot be cancelled because preparation has already started.");
+        }
+
+
     }
 }

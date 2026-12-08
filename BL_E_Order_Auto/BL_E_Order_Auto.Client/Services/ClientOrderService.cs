@@ -99,5 +99,11 @@ namespace BL_E_Order_Auto.Client.Services
                    ?? new ReorderResultDto { Success = false };
         }
 
+        public async Task<bool> CancelMyOrderAsync(int orderId)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/{orderId}/cancel", null);
+            return response.IsSuccessStatusCode;
+        }
+
     }
 }

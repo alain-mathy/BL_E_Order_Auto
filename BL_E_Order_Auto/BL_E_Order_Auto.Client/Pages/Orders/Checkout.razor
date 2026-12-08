@@ -12,10 +12,18 @@
             <h2 class="fw-bold text-primary mb-1">Checkout & Pickup Slot</h2>
             <p class="text-muted small mb-0">Select your Collect & Go pickup point and proceed to Stripe payment</p>
         </div>
-        <a href="/cart" class="btn btn-outline-secondary btn-sm fw-semibold">
-            <i class="bi bi-arrow-left me-1"></i>Back to Cart
-        </a>
+        <div class="d-flex gap-2">
+            <a href="/cart" class="btn btn-outline-secondary btn-sm fw-semibold">Back to Cart</a>
+            <button type="button"
+                    class="btn btn-outline-danger btn-sm fw-semibold"
+                    disabled="@_isProcessing"
+                    @onclick="CancelCheckoutAsync">
+                Cancel
+            </button>
+
+        </div>
     </div>
+
 
     @if (_isLoading)
     {
@@ -571,4 +579,12 @@
         _orderModel.DeliveryAddress = item.FullDisplayName;
         _addressSuggestions.Clear();
     }
+
+    private async Task CancelCheckoutAsync()
+    {
+        await ClientCartService.ClearCartAsync();
+        ToastService.ShowInfo("Order cancelled.");
+        Navigation.NavigateTo("/");
+    }
+
 }

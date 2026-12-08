@@ -19,6 +19,7 @@ namespace BL_E_Order_Auto.Shared.Interfaces
         Task<byte[]?> GenerateOrderPdfAsync(int orderId);
         Task<bool> SendOrderReceiptByEmailAsync(int orderId);
         Task<ReorderResultDto> ReorderAsync(int orderId);
+        Task<bool> CancelMyOrderAsync(int orderId);
 
     }
 }

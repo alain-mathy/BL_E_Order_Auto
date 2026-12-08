@@ -433,10 +433,10 @@ namespace BL_E_Order_Auto.Services
             if (order == null)
                 return null;
 
-            if (!order.IsPaid || order.Status != OrderStatus.Completed)
+            if (!order.IsPaid)
             {
                 order.IsPaid = true;
-                order.Status = OrderStatus.Completed;
+                order.Status = OrderStatus.Pending;
                 await _context.SaveChangesAsync();
             }
 
@@ -760,6 +760,118 @@ namespace BL_E_Order_Auto.Services
 
             result.Success = result.AddedItemsCount > 0;
             return result;
+        }
+
+        public async Task<bool> CancelMyOrderAsync(int orderId)
+        {
+            var (userId, isAdmin) = GetCurrentUser();
+            if (!userId.HasValue || isAdmin)
+                return false;
+
+            await using var transaction = await _context.Database.BeginTransactionAsync();
+
+            try
+            {
+                var order = await _context.Orders
+                    .Include(o => o.User)
+                    .Include(o => o.Items)
+                    .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId.Value);
+
+                // Only Pending orders can be cancelled by the customer
+                if (order == null || order.Status != OrderStatus.Pending)
+                    return false;
+
+                var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
+                var productsMap = await _context.Products
+                    .Where(p => productIds.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id);
+
+                // Restore deducted stock
+                foreach (var item in order.Items)
+                {
+                    if (productsMap.TryGetValue(item.ProductId, out var product))
+                    {
+                        if (item.IsPack)
+                        {
+                            product.PackStockQuantity = (product.PackStockQuantity ?? 0) + item.Quantity;
+                        }
+                        else
+                        {
+                            product.StockQuantity += item.Quantity;
+                        }
+                    }
+                }
+
+                // Restore promo code usage counter if a promo code was used
+                if (!string.IsNullOrWhiteSpace(order.AppliedPromoCode))
+                {
+                    var promo = await _context.PromoCodes
+                        .FirstOrDefaultAsync(pc => pc.Code == order.AppliedPromoCode);
+                    if (promo != null && promo.CurrentUses > 0)
+                    {
+                        promo.CurrentUses -= 1;
+                    }
+                }
+
+                // If the order was already paid via Stripe, issue a full refund automatically
+                if (order.IsPaid && !string.IsNullOrWhiteSpace(order.StripeSessionId))
+                {
+                    var stripeClient = new StripeClient(_stripeApiKey);
+                    var sessionService = new Stripe.Checkout.SessionService(stripeClient);
+                    var session = await sessionService.GetAsync(order.StripeSessionId);
+
+                    if (!string.IsNullOrWhiteSpace(session.PaymentIntentId))
+                    {
+                        var refundService = new Stripe.RefundService(stripeClient);
+                        await refundService.CreateAsync(new Stripe.RefundCreateOptions
+                        {
+                            PaymentIntent = session.PaymentIntentId,
+                            Reason = Stripe.RefundReasons.RequestedByCustomer
+                        });
+
+                        order.IsPaid = false;
+                    }
+                }
+
+                order.Status = OrderStatus.Cancelled;
+
+                await _context.SaveChangesAsync();
+                await transaction.CommitAsync();
+
+                // Send cancellation confirmation email (best-effort)
+                if (order.User != null && !string.IsNullOrWhiteSpace(order.User.Email))
+                {
+                    try
+                    {
+                        string subject = $"Collect & Go - Order Cancelled ({order.OrderNumber})";
+                        string htmlBody = $@"
+                    <div style='font-family: Arial, sans-serif; color: #333; max-width: 560px;'>
+                        <h2 style='color: #dc3545;'>Order Cancelled</h2>
+                        <p>Hello {order.User.FirstName},</p>
+                        <p>Your order <strong>{order.OrderNumber}</strong> has been cancelled as requested.</p>
+                        {(order.IsPaid ? $"<p>Your payment of <strong>{order.GrandTotalInclVat:0.00} €</strong> will be refunded shortly.</p>" : "")}
+                        <p style='font-size: 12px; color: #6c757d;'>Thank you for shopping with Collect & Go.</p>
+                    </div>";
+
+                        await _emailService.SendEmailWithAttachmentAsync(
+                            order.User.Email,
+                            $"{order.User.FirstName} {order.User.LastName}",
+                            subject,
+                            htmlBody);
+                    }
+                    catch
+                    {
+                        // Ignore email failures so cancellation still succeeds
+                    }
+                }
+
+                return true;
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
         }
 
         private static OrderDto MapToDto(Order order)
