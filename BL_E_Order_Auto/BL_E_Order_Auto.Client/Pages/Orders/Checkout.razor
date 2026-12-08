@@ -352,7 +352,7 @@
     private bool _isProcessing;
     private List<PickupPointDto> _pickupPoints = new();
     private List<TimeSlotDto> _availableTimeSlots = new();
-    private readonly List<DateTime> _upcomingDays = Enumerable.Range(0, 7)
+    private readonly List<DateTime> _upcomingDays = Enumerable.Range(1, 7)
         .Select(offset => DateTime.Today.AddDays(offset))
         .ToList();
     private List<TimeSlotAvailabilityDto> _slotAvailabilities = new();
@@ -384,7 +384,7 @@
 
     private async Task HandleStripeCheckoutAsync()
     {
-        if (_orderModel.PickupDate.Date < DateTime.Today)
+        if (_orderModel.PickupDate.Date <= DateTime.Today)
         {
             ToastService.ShowError("Pickup or delivery date cannot be in the past.");
             return;

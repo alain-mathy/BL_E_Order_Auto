@@ -49,7 +49,7 @@ namespace BL_E_Order_Auto.Services
             if (!userId.HasValue || isAdmin)
                 return null;
 
-            if (dto.PickupDate.Date < DateTime.UtcNow.Date)
+            if (dto.PickupDate.Date <= DateTime.UtcNow.Date)
                 return null;
 
             await using var transaction = await _context.Database.BeginTransactionAsync();
@@ -669,6 +669,98 @@ namespace BL_E_Order_Auto.Services
             return true;
         }
 
+        public async Task<ReorderResultDto> ReorderAsync(int orderId)
+        {
+            var result = new ReorderResultDto();
+            var (userId, isAdmin) = GetCurrentUser();
+            if (!userId.HasValue || isAdmin)
+                return result;
+
+            var order = await _context.Orders
+                .AsNoTracking()
+                .Include(o => o.Items)
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == userId.Value);
+
+            if (order == null || !order.Items.Any())
+                return result;
+
+            // Load or create the customer's active cart
+            var cart = await _context.Carts
+                .Include(c => c.Items)
+                .FirstOrDefaultAsync(c => c.UserId == userId.Value);
+
+            if (cart == null)
+            {
+                cart = new Cart { UserId = userId.Value };
+                _context.Carts.Add(cart);
+                await _context.SaveChangesAsync();
+            }
+
+            var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
+            var productsMap = await _context.Products
+                .AsNoTracking()
+                .Where(p => productIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id);
+
+            foreach (var item in order.Items)
+            {
+                if (!productsMap.TryGetValue(item.ProductId, out var product) || !product.IsAvailable)
+                {
+                    result.UnavailableProducts.Add($"{item.ProductName} ({item.FormatLabel})");
+                    continue;
+                }
+
+                int maxStock = item.IsPack
+                    ? (product.HasPackOption ? (product.PackStockQuantity ?? 0) : 0)
+                    : (product.IsSoldByUnit ? product.StockQuantity : 0);
+
+                if (maxStock <= 0)
+                {
+                    result.UnavailableProducts.Add($"{item.ProductName} ({item.FormatLabel})");
+                    continue;
+                }
+
+                var existingCartItem = cart.Items.FirstOrDefault(ci => ci.ProductId == item.ProductId && ci.IsPack == item.IsPack);
+                int alreadyInCart = existingCartItem?.Quantity ?? 0;
+                int spaceLeft = Math.Max(0, maxStock - alreadyInCart);
+
+                if (spaceLeft <= 0)
+                {
+                    result.UnavailableProducts.Add($"{item.ProductName} ({item.FormatLabel})");
+                    continue;
+                }
+
+                int qtyToAdd = Math.Min(item.Quantity, spaceLeft);
+
+                if (existingCartItem != null)
+                {
+                    existingCartItem.Quantity += qtyToAdd;
+                }
+                else
+                {
+                    cart.Items.Add(new CartItem
+                    {
+                        CartId = cart.Id,
+                        ProductId = item.ProductId,
+                        IsPack = item.IsPack,
+                        Quantity = qtyToAdd
+                    });
+                }
+
+                result.AddedItemsCount += qtyToAdd;
+
+                if (qtyToAdd < item.Quantity)
+                {
+                    result.UnavailableProducts.Add($"{item.ProductName} (only {qtyToAdd}/{item.Quantity} added due to stock)");
+                }
+            }
+
+            cart.UpdatedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+
+            result.Success = result.AddedItemsCount > 0;
+            return result;
+        }
 
         private static OrderDto MapToDto(Order order)
         {

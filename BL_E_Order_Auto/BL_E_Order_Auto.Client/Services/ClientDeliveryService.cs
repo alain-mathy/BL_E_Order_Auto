@@ -1,4 +1,5 @@
 ﻿using BL_E_Order_Auto.Shared.DTOs.Delivery;
+using BL_E_Order_Auto.Shared.DTOs.Orders;
 using BL_E_Order_Auto.Shared.Interfaces;
 using System.Globalization;
 using System.Net.Http.Json;
@@ -46,5 +47,16 @@ namespace BL_E_Order_Auto.Client.Services
             return await _httpClient.GetFromJsonAsync<DeliveryQuoteDto>($"api/delivery/quote?amount={formatted}")
                    ?? new DeliveryQuoteDto { DeliveryFee = orderAmountInclVat >= 50m ? 0m : 5.95m };
         }
+
+        public async Task<ReorderResultDto> ReorderAsync(int orderId)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/{orderId}/reorder", null);
+            if (!response.IsSuccessStatusCode)
+                return new ReorderResultDto { Success = false };
+
+            return await response.Content.ReadFromJsonAsync<ReorderResultDto>()
+                   ?? new ReorderResultDto { Success = false };
+        }
+
     }
 }

@@ -108,5 +108,12 @@ namespace BL_E_Order_Auto.Controllers
             return sent ? Ok() : NotFound();
         }
 
+        [HttpPost("{id:int}/reorder")]
+        public async Task<ActionResult<ReorderResultDto>> Reorder(int id)
+        {
+            var result = await _orderService.ReorderAsync(id);
+            return Ok(result);
+        }
+
     }
 }

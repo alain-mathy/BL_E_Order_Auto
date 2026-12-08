@@ -21,6 +21,10 @@ namespace BL_E_Order_Auto.Client.Services
         {
             AddToast(message, "Error", cssClass, position);
         }
+        public void ShowWarning(string message, ToastPosition position = ToastPosition.TopRight, string cssClass = "bg-warning text-dark")
+        {
+            AddToast(message, "Warning", cssClass, position);
+        }
 
         public void ShowInfo(string message, ToastPosition position = ToastPosition.TopRight, string cssClass = "bg-info text-dark")
         {

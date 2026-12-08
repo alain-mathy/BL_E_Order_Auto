@@ -94,6 +94,21 @@
                                             </td>
                                             
                                             <td class="text-end pe-4">
+                                                <button type="button"
+                                                        class="btn btn-primary btn-sm fw-semibold"
+                                                        disabled="@(_reorderingOrderId == order.Id)"
+                                                        @onclick="() => ReorderAsync(order)">
+                                                    @if (_reorderingOrderId == order.Id)
+                                                    {
+                                                        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                                                        <span>Adding...</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span>Reorder</span>
+                                                    }
+                                                </button>
+
                                                 <div class="d-flex align-items-center gap-2">
                                                     <button type="button"
                                                             class="btn btn-outline-primary btn-sm"
@@ -138,6 +153,7 @@
     private List<OrderDto> _orders = new();
     private bool _isLoading = true;
     private int? _sendingOrderId;
+    private int? _reorderingOrderId;
 
     protected override async Task OnInitializedAsync()
     {
@@ -211,4 +227,34 @@
         }
     }
 
+    private async Task ReorderAsync(OrderDto order)
+    {
+        _reorderingOrderId = order.Id;
+        try
+        {
+            var result = await ClientOrderService.ReorderAsync(order.Id);
+            if (result.Success)
+            {
+                if (result.UnavailableProducts.Any())
+                {
+                    ToastService.ShowWarning(
+                        $"Added {result.AddedItemsCount} item(s) to cart. Unavailable: {string.Join(", ", result.UnavailableProducts)}");
+                }
+                else
+                {
+                    ToastService.ShowSuccess($"All {result.AddedItemsCount} item(s) from order {order.OrderNumber} added to your cart!");
+                }
+
+                Navigation.NavigateTo("/cart");
+            }
+            else
+            {
+                ToastService.ShowError("None of the items from this order are currently available in stock.");
+            }
+        }
+        finally
+        {
+            _reorderingOrderId = null;
+        }
+    }
 }

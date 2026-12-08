@@ -89,5 +89,15 @@ namespace BL_E_Order_Auto.Client.Services
             return response.IsSuccessStatusCode;
         }
 
+        public async Task<ReorderResultDto> ReorderAsync(int orderId)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/{orderId}/reorder", null);
+            if (!response.IsSuccessStatusCode)
+                return new ReorderResultDto { Success = false };
+
+            return await response.Content.ReadFromJsonAsync<ReorderResultDto>()
+                   ?? new ReorderResultDto { Success = false };
+        }
+
     }
 }
