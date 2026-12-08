@@ -34,6 +34,7 @@ builder.Services.AddScoped<IDashboardService, ClientDashboardService>();
 builder.Services.AddScoped<IAddressService, ClientAddressService>();
 builder.Services.AddScoped<IAISearchService, ClientAiSearchService>();
 builder.Services.AddScoped<IPromoCodeService, ClientPromoCodeService>();
+builder.Services.AddScoped<IDeliveryService, ClientDeliveryService>();
 
 builder.Services.AddScoped<ToastService>();
 

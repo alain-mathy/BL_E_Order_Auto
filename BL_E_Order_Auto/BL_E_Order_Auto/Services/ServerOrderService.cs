@@ -17,14 +17,15 @@ namespace BL_E_Order_Auto.Services
         private readonly IHttpContextAccessor _httpContextAccessor;
         private readonly IConfiguration _configuration;
         private readonly IEmailService _emailService;
+        private readonly IDeliveryService _deliveryService;
 
-        public ServerOrderService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IConfiguration configuration, IEmailService emailService)
+        public ServerOrderService(AppDbContext context, IHttpContextAccessor httpContextAccessor, IConfiguration configuration, IEmailService emailService, IDeliveryService deliveryService)
         {
             _context = context;
             _httpContextAccessor = httpContextAccessor;
             _configuration = configuration;
             _emailService = emailService;
-            _configuration = configuration;
+            _deliveryService = deliveryService;
         }
 
         private string _stripeApiKey => _configuration["StripeSettings:SecretKey"];
@@ -69,28 +70,34 @@ namespace BL_E_Order_Auto.Services
                 decimal totalInclVat = 0m;
                 decimal totalExclVat = 0m;
 
-                // Verify time slot capacity before deducting stock
-                var store = await _context.PickupPoints
-                    .AsNoTracking()
-                    .Include(pp => pp.TimeSlots)
-                    .FirstOrDefaultAsync(pp =>
-                        (pp.Name + " (" + pp.StreetAddress + ", " + pp.PostalCode + " " + pp.City + ")") == dto.PickupStoreName.Trim()
-                        && pp.IsActive);
-
-                if (store != null)
+                // Verify time slot capacity before deducting stock (only for Store Pickup)
+                if (!dto.IsHomeDelivery)
                 {
-                    var slot = store.TimeSlots.FirstOrDefault(ts => ts.TimeRange == dto.PickupTimeRange.Trim() && ts.IsActive);
-                    if (slot == null)
+                    if (string.IsNullOrWhiteSpace(dto.PickupStoreName) || string.IsNullOrWhiteSpace(dto.PickupTimeRange))
                         return null;
 
-                    int existingBookings = await _context.Orders
-                        .CountAsync(o => o.PickupStoreName == dto.PickupStoreName.Trim()
-                                         && o.PickupDate == dto.PickupDate.Date
-                                         && o.PickupTimeRange == dto.PickupTimeRange.Trim()
-                                         && o.Status != OrderStatus.Cancelled);
+                    var store = await _context.PickupPoints
+                        .AsNoTracking()
+                        .Include(pp => pp.TimeSlots)
+                        .FirstOrDefaultAsync(pp =>
+                            (pp.Name + " (" + pp.StreetAddress + ", " + pp.PostalCode + " " + pp.City + ")") == dto.PickupStoreName.Trim()
+                            && pp.IsActive);
 
-                    if (existingBookings >= slot.MaxOrders)
-                        return null;
+                    if (store != null)
+                    {
+                        var slot = store.TimeSlots.FirstOrDefault(ts => ts.TimeRange == dto.PickupTimeRange.Trim() && ts.IsActive);
+                        if (slot == null)
+                            return null;
+
+                        int existingBookings = await _context.Orders
+                            .CountAsync(o => o.PickupStoreName == dto.PickupStoreName.Trim()
+                                             && o.PickupDate == dto.PickupDate.Date
+                                             && o.PickupTimeRange == dto.PickupTimeRange.Trim()
+                                             && o.Status != OrderStatus.Cancelled);
+
+                        if (existingBookings >= slot.MaxOrders)
+                            return null;
+                    }
                 }
 
                 foreach (var cartItem in cart.Items)
@@ -150,6 +157,16 @@ namespace BL_E_Order_Auto.Services
                     });
                 }
 
+                decimal deliveryFee = 0m;
+                if (dto.IsHomeDelivery)
+                {
+                    if (string.IsNullOrWhiteSpace(dto.DeliveryAddress))
+                        return null;
+
+                    var deliveryQuote = await _deliveryService.CalculateDeliveryFeeAsync(totalInclVat);
+                    deliveryFee = deliveryQuote.DeliveryFee;
+                }
+
                 // Validate and apply Promo Code if provided
                 decimal discountAmount = 0m;
                 string? appliedPromoCode = null;
@@ -176,7 +193,7 @@ namespace BL_E_Order_Auto.Services
                     }
                 }
 
-                decimal finalTotalInclVat = Math.Max(0m, totalInclVat - discountAmount);
+                decimal finalTotalInclVat = Math.Max(0m, totalInclVat - discountAmount) + deliveryFee;
                 string orderNumber = $"CG-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
                 var order = new Order
@@ -184,9 +201,12 @@ namespace BL_E_Order_Auto.Services
                     OrderNumber = orderNumber,
                     UserId = userId.Value,
                     Status = OrderStatus.Pending,
-                    PickupStoreName = dto.PickupStoreName.Trim(),
+                    PickupStoreName = dto.IsHomeDelivery ? "Home Delivery" : dto.PickupStoreName.Trim(),
                     PickupDate = dto.PickupDate.Date,
-                    PickupTimeRange = dto.PickupTimeRange.Trim(),
+                    PickupTimeRange = dto.IsHomeDelivery ? "Home Delivery (09:00 - 18:00)" : dto.PickupTimeRange.Trim(),
+                    IsHomeDelivery = dto.IsHomeDelivery,
+                    DeliveryFee = deliveryFee,
+                    DeliveryAddress = dto.IsHomeDelivery ? dto.DeliveryAddress?.Trim() : null,
                     CustomerNotes = dto.CustomerNotes?.Trim(),
                     SubTotalExclVat = totalExclVat,
                     TotalVat = totalInclVat - totalExclVat,
@@ -195,6 +215,7 @@ namespace BL_E_Order_Auto.Services
                     GrandTotalInclVat = finalTotalInclVat,
                     Items = orderItems
                 };
+
 
                 _context.Orders.Add(order);
 
@@ -325,6 +346,23 @@ namespace BL_E_Order_Auto.Services
                     }
                 }
             }).ToList();
+
+            if (order.IsHomeDelivery && order.DeliveryFee > 0)
+            {
+                lineItems.Add(new Stripe.Checkout.SessionLineItemOptions
+                {
+                    Quantity = 1,
+                    PriceData = new Stripe.Checkout.SessionLineItemPriceDataOptions
+                    {
+                        Currency = "eur",
+                        UnitAmount = (long)Math.Round(order.DeliveryFee * 100m),
+                        ProductData = new Stripe.Checkout.SessionLineItemPriceDataProductDataOptions
+                        {
+                            Name = "Home Delivery Fee"
+                        }
+                    }
+                });
+            }
 
             var options = new Stripe.Checkout.SessionCreateOptions
             {
@@ -476,6 +514,8 @@ namespace BL_E_Order_Auto.Services
                                 .FontSize(9).SemiBold()
                                 .FontColor(order.IsPaid ? Colors.Green.Darken2 : Colors.Red.Darken2);
                         });
+                        
+
                     });
 
                     // Content
@@ -493,8 +533,9 @@ namespace BL_E_Order_Auto.Services
 
                             row.RelativeItem().Column(c =>
                             {
-                                c.Item().Text("COLLECTION POINT & SLOT").FontSize(9).SemiBold().FontColor(Colors.Grey.Darken2);
-                                c.Item().Text(order.PickupStoreName).SemiBold();
+                                c.Item().Text(order.IsHomeDelivery ? "HOME DELIVERY ADDRESS" : "COLLECTION POINT & SLOT")
+                                    .FontSize(9).SemiBold().FontColor(Colors.Grey.Darken2);
+                                c.Item().Text(order.IsHomeDelivery ? (order.DeliveryAddress ?? "-") : order.PickupStoreName).SemiBold();
                                 c.Item().Text($"{order.PickupDate:dddd, MMM dd, yyyy} | {order.PickupTimeRange}").FontSize(9);
                             });
                         });
@@ -559,6 +600,16 @@ namespace BL_E_Order_Auto.Services
                                         .FontColor(Colors.Green.Darken2).SemiBold();
                                 });
                             }
+
+                            if (order.IsHomeDelivery)
+                            {
+                                totals.Item().PaddingTop(3).Row(r =>
+                                {
+                                    r.RelativeItem().Text("Home Delivery:");
+                                    r.ConstantItem(80).AlignRight().Text(order.DeliveryFee == 0 ? "FREE" : $"{order.DeliveryFee:0.00} €");
+                                });
+                            }
+
 
                             totals.Item().PaddingTop(5).BorderTop(1).BorderColor(Colors.Grey.Medium).Row(r =>
                             {
@@ -640,6 +691,9 @@ namespace BL_E_Order_Auto.Services
                 DiscountAmount = order.DiscountAmount,
                 GrandTotalInclVat = order.GrandTotalInclVat,
                 CreatedAt = order.CreatedAt,
+                IsHomeDelivery = order.IsHomeDelivery,
+                DeliveryFee = order.DeliveryFee,
+                DeliveryAddress = order.DeliveryAddress,
                 Items = order.Items.Select(i => new OrderItemDto
                 {
                     Id = i.Id,

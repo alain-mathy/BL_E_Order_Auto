@@ -21,5 +21,8 @@ namespace BL_E_Order_Auto.Shared.DTOs.Orders
         [MaxLength(500, ErrorMessage = "Notes cannot exceed 500 characters.")]
         public string? CustomerNotes { get; set; }
         public string? PromoCode { get; set; }
+        public bool IsHomeDelivery { get; set; }
+        public string? DeliveryAddress { get; set; }
+
     }
 }

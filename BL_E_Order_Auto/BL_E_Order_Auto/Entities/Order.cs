@@ -27,6 +27,10 @@ namespace BL_E_Order_Auto.Entities
         public string? AppliedPromoCode { get; set; }
         public decimal DiscountAmount { get; set; }
 
+        public bool IsHomeDelivery { get; set; } = false;
+        public decimal DeliveryFee { get; set; } = 0m;
+        public string? DeliveryAddress { get; set; }
+
 
         // Navigation properties
         public User User { get; set; } = null!;

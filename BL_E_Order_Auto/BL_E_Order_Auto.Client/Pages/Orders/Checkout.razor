@@ -41,31 +41,65 @@
 
             <div class="row g-4">
 
-                <!-- Left Column: Pickup Point & Slot Form -->
+                <!-- Left Column: Fulfillment & Collection Details -->
                 <div class="col-lg-7">
                     <div class="card shadow-sm border-0 rounded-3">
                         <div class="card-body p-4">
                             <h5 class="fw-bold mb-3">1. Collection Details</h5>
 
-                            <!-- Collect & Go Pickup Point -->
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">Collect & Go Pickup Point</label>
-                                <select class="form-select" value="@_orderModel.PickupStoreName" @onchange="OnPickupStoreChanged">
-                                    <option value="">-- Select a Pickup Store --</option>
-                                    @foreach (var point in _pickupPoints)
-                                    {
-                                        <option value="@point.DisplayLabel">@point.DisplayLabel</option>
-                                    }
-                                </select>
-                                <ValidationMessage For="() => _orderModel.PickupStoreName" class="text-danger small mt-1" />
+                            <!-- Fulfillment Method Selector -->
+                            <div class="mb-4">
+                                <label class="form-label fw-semibold">Fulfillment Method</label>
+                                <div class="btn-group w-100" role="group">
+                                    <button type="button"
+                                            class="btn @(!_orderModel.IsHomeDelivery ? "btn-primary fw-semibold" : "btn-outline-primary")"
+                                            @onclick="() => SetDeliveryModeAsync(false)">
+                                        Store Pickup (Free)
+                                    </button>
+                                    <button type="button"
+                                            class="btn @(_orderModel.IsHomeDelivery ? "btn-primary fw-semibold" : "btn-outline-primary")"
+                                            @onclick="() => SetDeliveryModeAsync(true)">
+                                        Home Delivery @(_deliveryQuote != null ? (_deliveryQuote.IsFreeDelivery ? "(Free)" : $"(+{_deliveryQuote.DeliveryFee:0.00} €)") : "")
+                                    </button>
+                                </div>
+
+                                @if (_orderModel.IsHomeDelivery && _deliveryQuote != null && _deliveryQuote.AmountRemainingForFreeDelivery > 0)
+                                {
+                                    <div class="alert alert-info py-2 px-3 small mt-2 mb-0">
+                                        Add <strong>@($"{_deliveryQuote.AmountRemainingForFreeDelivery:0.00} €")</strong> more to unlock <strong>FREE Home Delivery</strong> (from 50.00 €)!
+                                    </div>
+                                }
                             </div>
 
-                            <!-- Pickup Date & Time Slot -->
-                            @if (!string.IsNullOrEmpty(_orderModel.PickupStoreName))
+                            @if (_orderModel.IsHomeDelivery)
                             {
-                                <!-- Visual 7-Day Pickup Calendar -->
+                                <!-- Home Delivery Address with Photon Autocomplete -->
+                                <div class="mb-3 position-relative">
+                                    <label class="form-label fw-semibold">2. Delivery Address</label>
+                                    <input type="text"
+                                           class="form-control"
+                                           placeholder="Start typing your street, number, postal code or city..."
+                                           value="@_orderModel.DeliveryAddress"
+                                           @oninput="OnDeliveryAddressInputAsync" />
+
+                                    @if (_addressSuggestions.Any())
+                                    {
+                                        <div class="list-group position-absolute w-100 shadow-sm mt-1" style="z-index: 20;">
+                                            @foreach (var suggestion in _addressSuggestions)
+                                            {
+                                                <button type="button"
+                                                        class="list-group-item list-group-item-action small"
+                                                        @onclick="() => SelectAddressSuggestion(suggestion)">
+                                                    @suggestion.FullDisplayName
+                                                </button>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+
+                                <!-- Preferred Delivery Day -->
                                 <div class="mb-3">
-                                    <label class="form-label fw-semibold">2. Select Pickup Day</label>
+                                    <label class="form-label fw-semibold">3. Preferred Delivery Day</label>
                                     <div class="d-flex gap-2 overflow-auto pb-2">
                                         @foreach (var day in _upcomingDays)
                                         {
@@ -76,7 +110,7 @@
                                                     class="btn @(isSelectedDay ? "btn-primary" : "btn-outline-secondary") flex-shrink-0 text-center px-3 py-2"
                                                     style="min-width: 92px;"
                                                     disabled="@isSunday"
-                                                    @onclick="() => SelectPickupDay(day)">
+                                                    @onclick="() => _orderModel.PickupDate = day.Date">
                                                 <div class="small text-uppercase fw-bold">@day.ToString("ddd")</div>
                                                 <div class="fs-5 fw-bold">@day.ToString("dd")</div>
                                                 <div class="small">@day.ToString("MMM")</div>
@@ -85,62 +119,102 @@
                                     </div>
                                     <ValidationMessage For="() => _orderModel.PickupDate" class="text-danger small mt-1" />
                                 </div>
-
-                                <!-- Visual Time Slot Grid with Capacity -->
+                            }
+                            else
+                            {
+                                <!-- Collect & Go Pickup Point -->
                                 <div class="mb-3">
-                                    <label class="form-label fw-semibold">3. Select Pickup Time Slot (@_orderModel.PickupDate.ToString("dddd, MMM dd"))</label>
-
-                                    @if (_isLoadingSlots)
-                                    {
-                                        <div class="text-muted small py-2">
-                                            <span class="spinner-border spinner-border-sm me-1"></span>Checking slot availability...
-                                        </div>
-                                    }
-                                    else if (!_slotAvailabilities.Any())
-                                    {
-                                        <div class="alert alert-warning small mb-0">
-                                            No time slots configured for this store yet.
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <div class="row row-cols-2 row-cols-sm-3 g-2">
-                                            @foreach (var slot in _slotAvailabilities)
-                                            {
-                                                bool isSelectedSlot = _orderModel.PickupTimeRange == slot.TimeRange;
-
-                                                <div class="col">
-                                                    <button type="button"
-                                                            class="btn @(slot.IsFull ? "btn-outline-secondary opacity-50" : isSelectedSlot ? "btn-primary fw-bold shadow-sm" : "btn-outline-primary") w-100 py-2 d-flex flex-column align-items-center"
-                                                            disabled="@slot.IsFull"
-                                                            @onclick="() => SelectTimeSlot(slot.TimeRange)">
-                                                        <span><i class="bi bi-clock me-1"></i>@slot.TimeRange</span>
-                                                        @if (slot.IsFull)
-                                                        {
-                                                            <span class="badge bg-danger mt-1">Full</span>
-                                                        }
-                                                        else if (slot.RemainingCapacity <= 3)
-                                                        {
-                                                            <span class="badge bg-warning text-dark mt-1">@slot.RemainingCapacity left</span>
-                                                        }
-                                                        else
-                                                        {
-                                                            <span class="small @(isSelectedSlot ? "text-white-50" : "text-muted") mt-1">@slot.RemainingCapacity places</span>
-                                                        }
-                                                    </button>
-                                                </div>
-                                            }
-                                        </div>
-                                    }
-                                    <ValidationMessage For="() => _orderModel.PickupTimeRange" class="text-danger small mt-1" />
+                                    <label class="form-label fw-semibold">2. Collect & Go Pickup Point</label>
+                                    <select class="form-select" value="@_orderModel.PickupStoreName" @onchange="OnPickupStoreChanged">
+                                        <option value="">-- Select a Pickup Store --</option>
+                                        @foreach (var point in _pickupPoints)
+                                        {
+                                            <option value="@point.DisplayLabel">@point.DisplayLabel</option>
+                                        }
+                                    </select>
+                                    <ValidationMessage For="() => _orderModel.PickupStoreName" class="text-danger small mt-1" />
                                 </div>
 
+                                <!-- Pickup Date & Time Slot -->
+                                @if (!string.IsNullOrEmpty(_orderModel.PickupStoreName))
+                                {
+                                    <!-- Visual 7-Day Pickup Calendar -->
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">3. Select Pickup Day</label>
+                                        <div class="d-flex gap-2 overflow-auto pb-2">
+                                            @foreach (var day in _upcomingDays)
+                                            {
+                                                bool isSelectedDay = _orderModel.PickupDate.Date == day.Date;
+                                                bool isSunday = day.DayOfWeek == DayOfWeek.Sunday;
+
+                                                <button type="button"
+                                                        class="btn @(isSelectedDay ? "btn-primary" : "btn-outline-secondary") flex-shrink-0 text-center px-3 py-2"
+                                                        style="min-width: 92px;"
+                                                        disabled="@isSunday"
+                                                        @onclick="() => SelectPickupDay(day)">
+                                                    <div class="small text-uppercase fw-bold">@day.ToString("ddd")</div>
+                                                    <div class="fs-5 fw-bold">@day.ToString("dd")</div>
+                                                    <div class="small">@day.ToString("MMM")</div>
+                                                </button>
+                                            }
+                                        </div>
+                                        <ValidationMessage For="() => _orderModel.PickupDate" class="text-danger small mt-1" />
+                                    </div>
+
+                                    <!-- Visual Time Slot Grid with Capacity -->
+                                    <div class="mb-3">
+                                        <label class="form-label fw-semibold">4. Select Pickup Time Slot (@_orderModel.PickupDate.ToString("dddd, MMM dd"))</label>
+
+                                        @if (_isLoadingSlots)
+                                        {
+                                            <div class="text-muted small py-2">
+                                                <span class="spinner-border spinner-border-sm me-1"></span>Checking slot availability...
+                                            </div>
+                                        }
+                                        else if (!_slotAvailabilities.Any())
+                                        {
+                                            <div class="alert alert-warning small mb-0">
+                                                No time slots configured for this store yet.
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <div class="row row-cols-2 row-cols-sm-3 g-2">
+                                                @foreach (var slot in _slotAvailabilities)
+                                                {
+                                                    bool isSelectedSlot = _orderModel.PickupTimeRange == slot.TimeRange;
+
+                                                    <div class="col">
+                                                        <button type="button"
+                                                                class="btn @(slot.IsFull ? "btn-outline-secondary opacity-50" : isSelectedSlot ? "btn-primary fw-bold shadow-sm" : "btn-outline-primary") w-100 py-2 d-flex flex-column align-items-center"
+                                                                disabled="@slot.IsFull"
+                                                                @onclick="() => SelectTimeSlot(slot.TimeRange)">
+                                                            <span><i class="bi bi-clock me-1"></i>@slot.TimeRange</span>
+                                                            @if (slot.IsFull)
+                                                            {
+                                                                <span class="badge bg-danger mt-1">Full</span>
+                                                            }
+                                                            else if (slot.RemainingCapacity <= 3)
+                                                            {
+                                                                <span class="badge bg-warning text-dark mt-1">@slot.RemainingCapacity left</span>
+                                                            }
+                                                            else
+                                                            {
+                                                                <span class="small @(isSelectedSlot ? "text-white-50" : "text-muted") mt-1">@slot.RemainingCapacity places</span>
+                                                            }
+                                                        </button>
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                        <ValidationMessage For="() => _orderModel.PickupTimeRange" class="text-danger small mt-1" />
+                                    </div>
+                                }
                             }
-
-
 
                             <!-- Customer Notes -->
                             <div class="mb-0">
+
                                 <label class="form-label fw-semibold">Notes for the Store Team (optional)</label>
                                 <InputTextArea class="form-control" rows="3" placeholder="e.g., Substitutions preferences, crate instructions..." @bind-Value="_orderModel.CustomerNotes" />
                                 <ValidationMessage For="() => _orderModel.CustomerNotes" class="text-danger small mt-1" />
@@ -177,6 +251,15 @@
                                 <span>VAT</span>
                                 <span>@($"{_cart.TotalVat:0.00} €")</span>
                             </div>
+                            @if (_orderModel.IsHomeDelivery && _deliveryQuote != null)
+                            {
+                                <div class="d-flex justify-content-between small mb-2">
+                                    <span>Home Delivery (@_deliveryQuote.TierName)</span>
+                                    <span class="fw-semibold @(_deliveryQuote.IsFreeDelivery ? "text-success" : "")">
+                                        @(_deliveryQuote.IsFreeDelivery ? "FREE" : $"{_deliveryQuote.DeliveryFee:0.00} €")
+                                    </span>
+                                </div>
+                            }
 
                             <div class="d-flex justify-content-between align-items-center mb-4">
                                 <span class="fw-bold fs-5">Total to Pay</span>
@@ -263,6 +346,8 @@
     private CartDto _cart = new();
     private CreateOrderDto _orderModel = new() { PickupDate = DateTime.Today.AddDays(1) };
     private PromoCodeValidationResultDto? _appliedPromo;
+    private DeliveryQuoteDto? _deliveryQuote;
+    private List<ProxyAddressItem> _addressSuggestions = new();
     private bool _isLoading = true;
     private bool _isProcessing;
     private List<PickupPointDto> _pickupPoints = new();
@@ -276,7 +361,10 @@
     private string _promoInput = string.Empty;
     private string _promoFeedback = string.Empty;
     private bool _isValidatingPromo;
-    private decimal FinalTotal => Math.Max(0m, (_cart?.GrandTotalInclVat ?? 0m) - (_appliedPromo?.DiscountAmount ?? 0m));
+    private decimal FinalTotal =>
+        Math.Max(0m, (_cart?.GrandTotalInclVat ?? 0m) - (_appliedPromo?.DiscountAmount ?? 0m))
+        + (_orderModel.IsHomeDelivery ? (_deliveryQuote?.DeliveryFee ?? 0m) : 0m);
+
 
     protected override async Task OnInitializedAsync()
     {
@@ -298,8 +386,25 @@
     {
         if (_orderModel.PickupDate.Date < DateTime.Today)
         {
-            ToastService.ShowError("Pickup date cannot be in the past.");
+            ToastService.ShowError("Pickup or delivery date cannot be in the past.");
             return;
+        }
+
+        if (_orderModel.IsHomeDelivery)
+        {
+            if (string.IsNullOrWhiteSpace(_orderModel.DeliveryAddress))
+            {
+                ToastService.ShowError("Please enter your delivery address.");
+                return;
+            }
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(_orderModel.PickupStoreName) || string.IsNullOrWhiteSpace(_orderModel.PickupTimeRange))
+            {
+                ToastService.ShowError("Please select a pickup store and a time slot.");
+                return;
+            }
         }
 
         _isProcessing = true;
@@ -314,7 +419,7 @@
             }
             else
             {
-                ToastService.ShowError("Unable to start Stripe checkout. Please check stock availability.");
+                ToastService.ShowError("Unable to start Stripe checkout. Please check stock or slot availability.");
             }
         }
         catch (Exception ex)
@@ -326,6 +431,7 @@
             _isProcessing = false;
         }
     }
+
 
     private async Task SelectPickupDay(DateTime day)
     {
@@ -406,5 +512,63 @@
         _orderModel.PromoCode = null;
         _promoInput = string.Empty;
         _promoFeedback = string.Empty;
+    }
+
+    private async Task SetDeliveryModeAsync(bool isHomeDelivery)
+    {
+        _orderModel.IsHomeDelivery = isHomeDelivery;
+        _addressSuggestions.Clear();
+
+        if (isHomeDelivery && _cart != null)
+        {
+            _orderModel.PickupStoreName = "Home Delivery";
+            _orderModel.PickupTimeRange = "Home Delivery (09:00 - 18:00)";
+            _deliveryQuote = await ClientDeliveryService.CalculateDeliveryFeeAsync(_cart.GrandTotalInclVat);
+
+            if (string.IsNullOrWhiteSpace(_orderModel.DeliveryAddress))
+            {
+                var profile = await ClientUserService.GetCurrentProfileAsync();
+                if (profile != null)
+                {
+                    var streetPart = $"{profile.Street} {profile.HouseNumber}".Trim();
+                    var cityPart = $"{profile.PostalCode} {profile.City}".Trim();
+                    var fullAddress = string.Join(", ", new[] { streetPart, cityPart }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+                    if (!string.IsNullOrWhiteSpace(fullAddress))
+                    {
+                        _orderModel.DeliveryAddress = fullAddress;
+                    }
+                }
+            }
+        }
+        else
+        {
+            _orderModel.PickupStoreName = string.Empty;
+            _orderModel.PickupTimeRange = string.Empty;
+            _deliveryQuote = null;
+        }
+    }
+
+
+    private async Task OnDeliveryAddressInputAsync(ChangeEventArgs e)
+    {
+        string query = e.Value?.ToString() ?? string.Empty;
+        _orderModel.DeliveryAddress = query;
+
+        if (query.Trim().Length < 3)
+        {
+            _addressSuggestions.Clear();
+            return;
+        }
+
+        var results = await Http.GetFromJsonAsync<List<ProxyAddressItem>>(
+            $"api/addresses/address-proxy?query={Uri.EscapeDataString(query.Trim())}");
+        _addressSuggestions = results ?? new();
+    }
+
+    private void SelectAddressSuggestion(ProxyAddressItem item)
+    {
+        _orderModel.DeliveryAddress = item.FullDisplayName;
+        _addressSuggestions.Clear();
     }
 }

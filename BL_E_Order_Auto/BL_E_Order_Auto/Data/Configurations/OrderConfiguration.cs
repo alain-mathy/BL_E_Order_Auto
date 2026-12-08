@@ -57,10 +57,15 @@ namespace BL_E_Order_Auto.Data.Configurations
 
             builder.Property(o => o.DiscountAmount).HasPrecision(10, 2);
 
+            builder.Property(o => o.DeliveryFee).HasPrecision(10, 2);
+
+            builder.Property(o => o.DeliveryAddress).HasMaxLength(300);
+            
             builder.HasOne(o => o.User)
                 .WithMany()
                 .HasForeignKey(o => o.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
+
         }
     }
 }

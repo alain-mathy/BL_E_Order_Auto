@@ -24,6 +24,8 @@ namespace BL_E_Order_Auto.Data
         public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
         public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
 
+        public DbSet<DeliveryTier> DeliveryTiers => Set<DeliveryTier>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);

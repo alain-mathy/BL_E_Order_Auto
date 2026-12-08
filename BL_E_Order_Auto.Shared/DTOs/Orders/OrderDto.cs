@@ -27,6 +27,9 @@ namespace BL_E_Order_Auto.Shared.DTOs.Orders
         public decimal GrandTotalInclVat { get; set; }
         public DateTime CreatedAt { get; set; }
         public bool IsPaid { get; set; }
+        public bool IsHomeDelivery { get; set; }
+        public decimal DeliveryFee { get; set; }
+        public string? DeliveryAddress { get; set; }
 
         public List<OrderItemDto> Items { get; set; } = new();
     }

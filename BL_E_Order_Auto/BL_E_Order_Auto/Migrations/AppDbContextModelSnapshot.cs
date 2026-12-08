@@ -150,6 +150,69 @@ namespace BL_E_Order_Auto.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BL_E_Order_Auto.Entities.DeliveryTier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<decimal?>("MaxOrderAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<decimal>("MinOrderAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DeliveryTiers", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            DeliveryFee = 6.95m,
+                            IsActive = true,
+                            MaxOrderAmount = 24.99m,
+                            MinOrderAmount = 0m,
+                            Name = "Small Basket (< 25 €)"
+                        },
+                        new
+                        {
+                            Id = 2,
+                            DeliveryFee = 4.95m,
+                            IsActive = true,
+                            MaxOrderAmount = 49.99m,
+                            MinOrderAmount = 25.00m,
+                            Name = "Standard Basket (25 € - 49.99 €)"
+                        },
+                        new
+                        {
+                            Id = 3,
+                            DeliveryFee = 0.00m,
+                            IsActive = true,
+                            MinOrderAmount = 50.00m,
+                            Name = "Free Home Delivery (50 €+)"
+                        });
+                });
+
             modelBuilder.Entity("BL_E_Order_Auto.Entities.Order", b =>
                 {
                     b.Property<int>("Id")
@@ -171,6 +234,14 @@ namespace BL_E_Order_Auto.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<string>("DeliveryAddress")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<decimal>("DeliveryFee")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)");
+
                     b.Property<decimal>("DiscountAmount")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
@@ -178,6 +249,9 @@ namespace BL_E_Order_Auto.Migrations
                     b.Property<decimal>("GrandTotalInclVat")
                         .HasPrecision(10, 2)
                         .HasColumnType("decimal(10,2)");
+
+                    b.Property<bool>("IsHomeDelivery")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsPaid")
                         .ValueGeneratedOnAdd()
