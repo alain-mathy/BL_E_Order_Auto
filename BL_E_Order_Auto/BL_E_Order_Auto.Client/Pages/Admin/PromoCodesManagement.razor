@@ -1,0 +1,211 @@
+﻿@page "/admin/promo-codes"
+
+@attribute [Authorize(Roles = "Admin")]
+@rendermode @(new InteractiveAutoRenderMode(prerender: false))
+
+<PageTitle>Promo Codes Management - Collect & Go</PageTitle>
+
+<div class="container my-5">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold text-primary mb-1">Promo Codes Management</h2>
+            <p class="text-muted small mb-0">Create and manage discount vouchers for customers</p>
+        </div>
+        <button type="button" class="btn btn-primary fw-semibold shadow-sm" @onclick="() => _showCreateModal = true">
+            + New Promo Code
+        </button>
+    </div>
+
+    @if (_isLoading)
+    {
+        <div class="text-center my-5 py-5">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (!_promoCodes.Any())
+    {
+        <div class="card shadow-sm border-0 rounded-3">
+            <div class="card-body text-center py-5">
+                <p class="text-muted mb-0">No promo codes created yet.</p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card shadow border-0 rounded-3">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Code</th>
+                            <th>Discount</th>
+                            <th>Min. Order</th>
+                            <th>Validity</th>
+                            <th>Uses</th>
+                            <th>Status</th>
+                            <th class="text-end pe-4">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var item in _promoCodes)
+                        {
+                            <tr>
+                                <td class="ps-4">
+                                    <span class="badge bg-dark fs-6">@item.Code</span>
+                                    @if (!string.IsNullOrWhiteSpace(item.Description))
+                                    {
+                                        <div class="text-muted small mt-1">@item.Description</div>
+                                    }
+                                </td>
+                                <td class="fw-bold text-danger">
+                                    @(item.DiscountPercentage > 0
+                                        ? $"-{item.DiscountPercentage:0.##}%"
+                                        : $"-{item.FixedDiscountAmount:0.00} €")
+                                </td>
+                                <td>@($"{item.MinimumOrderAmount:0.00} €")</td>
+                                <td class="small text-muted">
+                                    @item.ValidFrom.ToString("MMM dd, yyyy") &rarr; @item.ValidUntil.ToString("MMM dd, yyyy")
+                                </td>
+                                <td class="small">
+                                    @item.CurrentUses / @(item.MaxUses.HasValue ? item.MaxUses.Value.ToString() : "∞")
+                                </td>
+                                <td>
+                                    <span class="badge @(item.IsActive ? "bg-success" : "bg-secondary")">
+                                        @(item.IsActive ? "Active" : "Inactive")
+                                    </span>
+                                </td>
+                                <td class="text-end pe-4">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm me-1" @onclick="() => ToggleActiveAsync(item)">
+                                        @(item.IsActive ? "Disable" : "Enable")
+                                    </button>
+                                    <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => DeleteAsync(item)">
+                                        Delete
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+
+</div>
+
+@if (_showCreateModal)
+{
+    <div class="modal fade show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title fw-bold text-primary">New Promo Code</h5>
+                    <button type="button" class="btn-close" @onclick="() => _showCreateModal = false"></button>
+                </div>
+                <EditForm Model="_createModel" OnValidSubmit="HandleCreateAsync" FormName="CreatePromoCodeForm">
+                    <DataAnnotationsValidator />
+                    <div class="modal-body">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Promo Code</label>
+                            <InputText class="form-control text-uppercase" placeholder="e.g. WELCOME10" @bind-Value="_createModel.Code" />
+                            <ValidationMessage For="() => _createModel.Code" class="text-danger small mt-1" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Description (optional)</label>
+                            <InputText class="form-control" placeholder="e.g. 10% off first order" @bind-Value="_createModel.Description" />
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Percentage Discount (%)</label>
+                                <InputNumber class="form-control" @bind-Value="_createModel.DiscountPercentage" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">OR Fixed Discount (€)</label>
+                                <InputNumber class="form-control" @bind-Value="_createModel.FixedDiscountAmount" />
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Minimum Order (€)</label>
+                                <InputNumber class="form-control" @bind-Value="_createModel.MinimumOrderAmount" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Max Uses (optional)</label>
+                                <InputNumber class="form-control" @bind-Value="_createModel.MaxUses" />
+                            </div>
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Valid From</label>
+                                <InputDate class="form-control" @bind-Value="_createModel.ValidFrom" />
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label fw-semibold">Valid Until</label>
+                                <InputDate class="form-control" @bind-Value="_createModel.ValidUntil" />
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary btn-sm" @onclick="() => _showCreateModal = false">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm fw-semibold" disabled="@_isSaving">
+                            @(_isSaving ? "Saving..." : "Create Code")
+                        </button>
+                    </div>
+                </EditForm>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<PromoCodeDto> _promoCodes = new();
+    private CreatePromoCodeDto _createModel = new();
+    private bool _isLoading = true;
+    private bool _showCreateModal;
+    private bool _isSaving;
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        _isLoading = true;
+        try { _promoCodes = (await ClientPromoCodeService.GetAllAsync()).ToList(); }
+        finally { _isLoading = false; }
+    }
+
+    private async Task HandleCreateAsync()
+    {
+        _isSaving = true;
+        try
+        {
+            var created = await ClientPromoCodeService.CreateAsync(_createModel);
+            if (created != null)
+            {
+                ToastService.ShowSuccess($"Promo code {created.Code} created.");
+                _createModel = new CreatePromoCodeDto();
+                _showCreateModal = false;
+                await LoadDataAsync();
+            }
+            else ToastService.ShowError("Unable to create promo code. Check code uniqueness and discount value.");
+        }
+        finally { _isSaving = false; }
+    }
+
+    private async Task ToggleActiveAsync(PromoCodeDto item)
+    {
+        if (await ClientPromoCodeService.ToggleActiveAsync(item.Id))
+        {
+            item.IsActive = !item.IsActive;
+            ToastService.ShowSuccess($"Promo code {item.Code} updated.");
+        }
+    }
+
+    private async Task DeleteAsync(PromoCodeDto item)
+    {
+        if (await ClientPromoCodeService.DeleteAsync(item.Id))
+        {
+            _promoCodes.Remove(item);
+            ToastService.ShowSuccess($"Promo code {item.Code} deleted.");
+        }
+    }
+}

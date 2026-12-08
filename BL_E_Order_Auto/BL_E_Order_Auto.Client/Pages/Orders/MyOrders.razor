@@ -86,7 +86,12 @@
                                             <td class="text-muted">@item.FormatLabel</td>
                                             <td class="text-center">@item.Quantity</td>
                                             <td class="text-end">@($"{item.UnitPriceInclVat:0.00} €")</td>
-                                            <td class="text-end fw-semibold">@($"{item.LineTotalInclVat:0.00} €")</td>
+                                            <td class="text-end fw-semibold">@($"{item.LineTotalInclVat:0.00} €")
+                                                @if (order.DiscountAmount > 0)
+                                                {
+                                                    <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Promo @order.AppliedPromoCode (-@order.DiscountAmount.ToString("0.00") €)</span>
+                                                }
+                                            </td>
                                             
                                             <td class="text-end pe-4">
                                                 <div class="d-flex align-items-center gap-2">

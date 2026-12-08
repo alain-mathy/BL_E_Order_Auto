@@ -24,6 +24,10 @@ namespace BL_E_Order_Auto.Entities
         public bool IsPaid { get; set; }
         public string? StripeSessionId { get; set; }
 
+        public string? AppliedPromoCode { get; set; }
+        public decimal DiscountAmount { get; set; }
+
+
         // Navigation properties
         public User User { get; set; } = null!;
         public ICollection<OrderItem> Items { get; set; } = new List<OrderItem>();

@@ -51,6 +51,7 @@ builder.Services.AddScoped<IEmailService, ServerMigaduEmailService>();
 builder.Services.AddScoped<IWishlistService, ServerWishlistService>();
 builder.Services.AddScoped<IDashboardService, ServerDashboardService>();
 builder.Services.AddScoped<IAISearchService, ServerGeminiIASearchService>();
+builder.Services.AddScoped<IPromoCodeService, ServerPromoCodeService>();
 
 builder.Services.AddScoped<ToastService>();
 

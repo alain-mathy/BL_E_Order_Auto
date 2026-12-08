@@ -93,7 +93,6 @@ namespace BL_E_Order_Auto.Services
                         return null;
                 }
 
-
                 foreach (var cartItem in cart.Items)
                 {
                     var product = cartItem.Product;
@@ -151,6 +150,33 @@ namespace BL_E_Order_Auto.Services
                     });
                 }
 
+                // Validate and apply Promo Code if provided
+                decimal discountAmount = 0m;
+                string? appliedPromoCode = null;
+
+                if (!string.IsNullOrWhiteSpace(dto.PromoCode))
+                {
+                    string normalizedCode = dto.PromoCode.Trim().ToUpperInvariant();
+                    var promo = await _context.PromoCodes
+                        .FirstOrDefaultAsync(pc => pc.Code == normalizedCode && pc.IsActive);
+
+                    if (promo != null
+                        && now >= promo.ValidFrom
+                        && now <= promo.ValidUntil
+                        && (!promo.MaxUses.HasValue || promo.CurrentUses < promo.MaxUses.Value)
+                        && totalInclVat >= promo.MinimumOrderAmount)
+                    {
+                        discountAmount = promo.DiscountPercentage > 0
+                            ? Math.Round(totalInclVat * (promo.DiscountPercentage / 100m), 2, MidpointRounding.AwayFromZero)
+                            : promo.FixedDiscountAmount;
+
+                        discountAmount = Math.Min(discountAmount, totalInclVat);
+                        appliedPromoCode = promo.Code;
+                        promo.CurrentUses += 1;
+                    }
+                }
+
+                decimal finalTotalInclVat = Math.Max(0m, totalInclVat - discountAmount);
                 string orderNumber = $"CG-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
                 var order = new Order
@@ -164,7 +190,9 @@ namespace BL_E_Order_Auto.Services
                     CustomerNotes = dto.CustomerNotes?.Trim(),
                     SubTotalExclVat = totalExclVat,
                     TotalVat = totalInclVat - totalExclVat,
-                    GrandTotalInclVat = totalInclVat,
+                    AppliedPromoCode = appliedPromoCode,
+                    DiscountAmount = discountAmount,
+                    GrandTotalInclVat = finalTotalInclVat,
                     Items = orderItems
                 };
 
@@ -185,6 +213,7 @@ namespace BL_E_Order_Auto.Services
                 throw;
             }
         }
+
 
         public async Task<IEnumerable<OrderDto>> GetMyOrdersAsync()
         {
@@ -299,9 +328,9 @@ namespace BL_E_Order_Auto.Services
 
             var options = new Stripe.Checkout.SessionCreateOptions
             {
+                LineItems = lineItems,
                 Mode = "payment",
                 CustomerEmail = order.CustomerEmail,
-                LineItems = lineItems,
                 SuccessUrl = $"{baseUrl}/checkout/success?session_id={{CHECKOUT_SESSION_ID}}",
                 CancelUrl = $"{baseUrl}/checkout/cancel?orderId={order.Id}",
                 Metadata = new Dictionary<string, string>
@@ -310,6 +339,24 @@ namespace BL_E_Order_Auto.Services
                     { "OrderNumber", order.OrderNumber }
                 }
             };
+
+            if (order.DiscountAmount > 0 && !string.IsNullOrWhiteSpace(order.AppliedPromoCode))
+            {
+                var couponService = new Stripe.CouponService(client);
+                var stripeCoupon = await couponService.CreateAsync(new Stripe.CouponCreateOptions
+                {
+                    AmountOff = (long)Math.Round(order.DiscountAmount * 100m, MidpointRounding.AwayFromZero),
+                    Currency = "eur",
+                    Duration = "once",
+                    Name = $"Promo {order.AppliedPromoCode}"
+                });
+
+                options.Discounts = new List<Stripe.Checkout.SessionDiscountOptions>
+                {
+                    new() { Coupon = stripeCoupon.Id }
+                };
+            }
+
 
             var session = await service.CreateAsync(options);
 
@@ -489,7 +536,7 @@ namespace BL_E_Order_Auto.Services
                         });
 
                         // Totals
-                        col.Item().PaddingTop(15).AlignRight().Width(220).Column(totals =>
+                        col.Item().PaddingTop(15).AlignRight().Width(240).Column(totals =>
                         {
                             totals.Item().Row(r =>
                             {
@@ -501,12 +548,25 @@ namespace BL_E_Order_Auto.Services
                                 r.RelativeItem().Text("VAT:");
                                 r.ConstantItem(80).AlignRight().Text($"{order.TotalVat:0.00} €");
                             });
+
+                            if (order.DiscountAmount > 0 && !string.IsNullOrWhiteSpace(order.AppliedPromoCode))
+                            {
+                                totals.Item().PaddingTop(3).Row(r =>
+                                {
+                                    r.RelativeItem().Text($"Promo ({order.AppliedPromoCode}):")
+                                        .FontColor(Colors.Green.Darken2).SemiBold();
+                                    r.ConstantItem(80).AlignRight().Text($"-{order.DiscountAmount:0.00} €")
+                                        .FontColor(Colors.Green.Darken2).SemiBold();
+                                });
+                            }
+
                             totals.Item().PaddingTop(5).BorderTop(1).BorderColor(Colors.Grey.Medium).Row(r =>
                             {
                                 r.RelativeItem().Text("Total (incl. VAT):").FontSize(12).SemiBold();
                                 r.ConstantItem(80).AlignRight().Text($"{order.GrandTotalInclVat:0.00} €").FontSize(12).SemiBold().FontColor(Colors.Blue.Darken2);
                             });
                         });
+
                     });
 
                     // Footer
@@ -576,6 +636,8 @@ namespace BL_E_Order_Auto.Services
                 CustomerNotes = order.CustomerNotes,
                 SubTotalExclVat = order.SubTotalExclVat,
                 TotalVat = order.TotalVat,
+                AppliedPromoCode = order.AppliedPromoCode, 
+                DiscountAmount = order.DiscountAmount,
                 GrandTotalInclVat = order.GrandTotalInclVat,
                 CreatedAt = order.CreatedAt,
                 Items = order.Items.Select(i => new OrderItemDto

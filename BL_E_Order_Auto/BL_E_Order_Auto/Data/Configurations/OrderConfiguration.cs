@@ -53,6 +53,9 @@ namespace BL_E_Order_Auto.Data.Configurations
             builder.Property(o => o.StripeSessionId)
                 .HasMaxLength(255);
 
+            builder.Property(o => o.AppliedPromoCode).HasMaxLength(50);
+
+            builder.Property(o => o.DiscountAmount).HasPrecision(10, 2);
 
             builder.HasOne(o => o.User)
                 .WithMany()

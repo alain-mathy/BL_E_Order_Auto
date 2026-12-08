@@ -22,6 +22,7 @@ namespace BL_E_Order_Auto.Data
         public DbSet<PickupPoint> PickupPoints => Set<PickupPoint>();
         public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
         public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
+        public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

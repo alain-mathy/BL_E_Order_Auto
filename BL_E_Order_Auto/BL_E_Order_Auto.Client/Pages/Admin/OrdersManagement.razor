@@ -82,7 +82,12 @@
                                     <div class="fw-semibold">@order.PickupStoreName</div>
                                     <div class="text-muted">@order.PickupDate.ToString("MMM dd, yyyy") • @order.PickupTimeRange</div>
                                 </td>
-                                <td class="fw-bold">@($"{order.GrandTotalInclVat:0.00} €")</td>
+                                <td class="fw-bold">@($"{order.GrandTotalInclVat:0.00} €")
+                                    @if (order.DiscountAmount > 0)
+                                    {
+                                        <span class="badge bg-success-subtle text-success border border-success-subtle ms-1">Promo @order.AppliedPromoCode (-@order.DiscountAmount.ToString("0.00") €)</span>
+                                    }
+                                </td>
                                 <td>
                                     <span class="badge @(order.IsPaid ? "bg-success" : "bg-warning text-dark")">
                                         @(order.IsPaid ? "Paid" : "Unpaid")

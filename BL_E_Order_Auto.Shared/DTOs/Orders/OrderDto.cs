@@ -19,6 +19,9 @@ namespace BL_E_Order_Auto.Shared.DTOs.Orders
         public string PickupTimeRange { get; set; } = string.Empty;
         public string? CustomerNotes { get; set; }
 
+        public string? AppliedPromoCode { get; set; }
+        public decimal DiscountAmount { get; set; }
+
         public decimal SubTotalExclVat { get; set; }
         public decimal TotalVat { get; set; }
         public decimal GrandTotalInclVat { get; set; }

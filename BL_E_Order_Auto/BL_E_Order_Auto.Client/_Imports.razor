@@ -14,6 +14,7 @@
 @using BL_E_Order_Auto.Shared.DTOs.PickupPoints
 @using BL_E_Order_Auto.Shared.DTOs.Dashboard
 @using BL_E_Order_Auto.Shared.DTOs.Address
+@using BL_E_Order_Auto.Shared.DTOs.PromoCode
 @using BL_E_Order_Auto.Client.Pages.Product
 @using BL_E_Order_Auto.Shared.Enums
 @using BL_E_Order_Auto.Shared.Interfaces
@@ -39,6 +40,7 @@
 @inject IDashboardService ClientDashboardService
 @inject IAddressService AddressClientService
 @inject IAISearchService ClientAiSearchService
+@inject IPromoCodeService ClientPromoCodeService
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 @inject AuthenticationStateProvider AuthStateProvider

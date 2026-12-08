@@ -183,6 +183,55 @@
                                 <span class="fw-bold fs-4 text-primary">@($"{_cart.GrandTotalInclVat:0.00} €")</span>
                             </div>
 
+                            <!-- Promo Code Input -->
+                            <div class="mb-3 pb-3 border-bottom">
+                                <label class="form-label small fw-semibold">Have a Promo Code?</label>
+                                <div class="input-group input-group-sm">
+                                    <input type="text"
+                                           class="form-control text-uppercase"
+                                           placeholder="Enter code (e.g. WELCOME10)"
+                                           disabled="@(_appliedPromo != null)"
+                                           @bind="_promoInput" />
+                                    @if (_appliedPromo == null)
+                                    {
+                                        <button type="button"
+                                                class="btn btn-outline-primary fw-semibold"
+                                                disabled="@(_isValidatingPromo || string.IsNullOrWhiteSpace(_promoInput))"
+                                                @onclick="ApplyPromoCodeAsync">
+                                            @(_isValidatingPromo ? "..." : "Apply")
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button"
+                                                class="btn btn-outline-danger"
+                                                @onclick="RemovePromoCode">
+                                            Remove
+                                        </button>
+                                    }
+                                </div>
+                                @if (!string.IsNullOrEmpty(_promoFeedback))
+                                {
+                                    <div class="small mt-1 @(_appliedPromo != null ? "text-success fw-semibold" : "text-danger")">
+                                        @_promoFeedback
+                                    </div>
+                                }
+                            </div>
+
+                            @if (_appliedPromo != null)
+                            {
+                                <div class="d-flex justify-content-between small text-success fw-semibold mb-2">
+                                    <span>Discount (@_appliedPromo.Code)</span>
+                                    <span>-@($"{_appliedPromo.DiscountAmount:0.00} €")</span>
+                                </div>
+                            }
+
+                            <div class="d-flex justify-content-between fw-bold fs-5 text-primary pt-2 border-top">
+                                <span>Total (incl. VAT)</span>
+                                <span>@($"{FinalTotal:0.00} €")</span>
+                            </div>
+
+
                             <div class="d-grid">
                                 <button type="submit" class="btn btn-primary btn-lg fw-bold shadow-sm" disabled="@_isProcessing">
                                     @if (_isProcessing)
@@ -213,6 +262,7 @@
 @code {
     private CartDto _cart = new();
     private CreateOrderDto _orderModel = new() { PickupDate = DateTime.Today.AddDays(1) };
+    private PromoCodeValidationResultDto? _appliedPromo;
     private bool _isLoading = true;
     private bool _isProcessing;
     private List<PickupPointDto> _pickupPoints = new();
@@ -223,6 +273,10 @@
     private List<TimeSlotAvailabilityDto> _slotAvailabilities = new();
     private int _selectedStoreId;
     private bool _isLoadingSlots;
+    private string _promoInput = string.Empty;
+    private string _promoFeedback = string.Empty;
+    private bool _isValidatingPromo;
+    private decimal FinalTotal => Math.Max(0m, (_cart?.GrandTotalInclVat ?? 0m) - (_appliedPromo?.DiscountAmount ?? 0m));
 
     protected override async Task OnInitializedAsync()
     {
@@ -316,5 +370,41 @@
         _selectedStoreId = store?.Id ?? 0;
 
         await LoadSlotAvailabilityAsync();
+    }
+
+    private async Task ApplyPromoCodeAsync()
+    {
+        if (_cart == null || string.IsNullOrWhiteSpace(_promoInput))
+            return;
+
+        _isValidatingPromo = true;
+        try
+        {
+            var result = await ClientPromoCodeService.ValidateCodeAsync(_promoInput, _cart.GrandTotalInclVat);
+            _promoFeedback = result.Message;
+
+            if (result.IsValid)
+            {
+                _appliedPromo = result;
+                _orderModel.PromoCode = result.Code;
+            }
+            else
+            {
+                _appliedPromo = null;
+                _orderModel.PromoCode = null;
+            }
+        }
+        finally
+        {
+            _isValidatingPromo = false;
+        }
+    }
+
+    private void RemovePromoCode()
+    {
+        _appliedPromo = null;
+        _orderModel.PromoCode = null;
+        _promoInput = string.Empty;
+        _promoFeedback = string.Empty;
     }
 }
