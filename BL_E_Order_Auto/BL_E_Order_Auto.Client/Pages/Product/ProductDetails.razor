@@ -39,7 +39,7 @@
 
                     <!-- Left Column: Image, Promo & Wishlist Heart -->
                     <div class="col-md-5">
-                        <div class="ratio ratio-4x3 bg-light rounded-3 overflow-hidden position-relative border">
+                        <div class="bg-light rounded-3 overflow-hidden position-relative border d-flex align-items-center justify-content-center" style="aspect-ratio: 4 / 3;">
                             @if (_product.ActivePromotion != null)
                             {
                                 <span class="badge bg-danger position-absolute top-0 start-0 m-3 fs-6 shadow-sm" style="z-index: 5;">
@@ -59,6 +59,7 @@
                                     </span>
                                 </button>
                             }
+
 
                             @if (!string.IsNullOrEmpty(_product.ImageUrl))
                             {
@@ -100,6 +101,15 @@
                         </div>
 
                         <h2 class="fw-bold mb-2">@_product.Name</h2>
+                        @if (_reviewsSummary.TotalReviews > 0)
+                        {
+                            <div class="d-flex align-items-center gap-2 mb-3">
+                                <span class="text-warning fs-5">@RenderStars((int)Math.Round(_reviewsSummary.AverageRating))</span>
+                                <span class="fw-bold">@_reviewsSummary.AverageRating.ToString("0.0") / 5</span>
+                                <span class="text-muted small">(@_reviewsSummary.TotalReviews @(_reviewsSummary.TotalReviews == 1 ? "review" : "reviews"))</span>
+                            </div>
+                        }
+
 
                         @if (!string.IsNullOrWhiteSpace(_product.Description))
                         {
@@ -201,6 +211,102 @@
                 </div>
             </div>
 
+            <!-- Customer Reviews Section -->
+            <div class="card shadow-sm border-0 rounded-3 mb-5">
+                <div class="card-body p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-4">
+                        <div>
+                            <h4 class="fw-bold text-primary mb-1">Customer Reviews</h4>
+                            @if (_reviewsSummary.TotalReviews > 0)
+                            {
+                                <div class="small text-muted">
+                                    Average rating: <strong class="text-dark">@_reviewsSummary.AverageRating.ToString("0.0") / 5</strong>
+                                    based on @_reviewsSummary.TotalReviews @(_reviewsSummary.TotalReviews == 1 ? "verified review" : "verified reviews")
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_reviewsSummary.CanCurrentUserReview)
+                    {
+                        <div class="bg-light rounded-3 p-3 p-md-4 mb-4 border">
+                            <h6 class="fw-bold mb-3">Write a Review (Verified Purchase)</h6>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold d-block">Your Rating</label>
+                                <div class="btn-group" role="group">
+                                    @for (int star = 1; star <= 5; star++)
+                                    {
+                                        int ratingValue = star;
+                                        <button type="button"
+                                                class="btn btn-sm @(ratingValue <= _newReview.Rating ? "btn-warning fw-bold" : "btn-outline-secondary")"
+                                                @onclick="() => _newReview.Rating = ratingValue">
+                                            @ratingValue ★
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label small fw-semibold">Comment (optional)</label>
+                                <textarea class="form-control" rows="3" maxlength="1000"
+                                          placeholder="Share your experience with this product..."
+                                          @bind="_newReview.Comment"></textarea>
+                            </div>
+                            <button type="button" class="btn btn-primary btn-sm fw-semibold"
+                                    disabled="@_isSubmittingReview"
+                                    @onclick="SubmitReviewAsync">
+                                @(_isSubmittingReview ? "Submitting..." : "Submit Review")
+                            </button>
+                        </div>
+                    }
+                    else if (!_isCustomer)
+                    {
+                        <div class="alert alert-light border small mb-4">
+                            <a href="/login" class="fw-semibold text-decoration-none">Sign in</a> with a customer account to leave a verified review after purchasing this product.
+                        </div>
+                    }
+                    else if (!_reviewsSummary.Reviews.Any(r => r.UserId == _currentUserId))
+                    {
+                        <div class="alert alert-light border small text-muted mb-4">
+                            Only customers who have purchased and paid for this product can write a verified review.
+                        </div>
+                    }
+
+                    @if (!_reviewsSummary.Reviews.Any())
+                    {
+                        <p class="text-muted small mb-0">No customer reviews yet for this product.</p>
+                    }
+                    else
+                    {
+                        <div class="vstack gap-3">
+                            @foreach (var rev in _reviewsSummary.Reviews)
+                            {
+                                <div class="border-bottom pb-3">
+                                    <div class="d-flex justify-content-between align-items-start">
+                                        <div>
+                                            <span class="text-warning me-2">@RenderStars(rev.Rating)</span>
+                                            <strong class="me-2">@rev.AuthorName</strong>
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle small">Verified Purchase</span>
+                                            <div class="text-muted small">@rev.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy")</div>
+                                        </div>
+                                        @if (_isAdmin || rev.UserId == _currentUserId)
+                                        {
+                                            <button type="button" class="btn btn-outline-danger btn-sm" @onclick="() => DeleteReviewAsync(rev)">
+                                                Delete
+                                            </button>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(rev.Comment))
+                                    {
+                                        <p class="mb-0 mt-2 small">@rev.Comment</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+
+
             @if (_relatedProducts.Any())
             {
                 <div class="mt-5">
@@ -235,6 +341,12 @@
     private bool _isFavorite;
     private bool _isPackSelected;
     private int _selectedQty = 1;
+    private ProductReviewsSummaryDto _reviewsSummary = new();
+    private CreateProductReviewDto _newReview = new();
+    private bool _isSubmittingReview;
+    private bool _isAdmin;
+    private int _currentUserId;
+
 
     private int CurrentStock => _product == null ? 0 : (_isPackSelected ? (_product.PackStockQuantity ?? 0) : _product.StockQuantity);
 
@@ -262,6 +374,13 @@
 
                 var all = await ClientProductService.GetAllAsync();
                 _relatedProducts = all.Where(p => p.IsAvailable && p.CategoryId == _product.CategoryId && p.Id != _product.Id).Take(4).ToList();
+                _isAdmin = authState.User.IsInRole("Admin");
+                var idClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+                int.TryParse(idClaim, out _currentUserId);
+
+                _newReview = new CreateProductReviewDto { ProductId = ProductId, Rating = 5 };
+                _reviewsSummary = await ClientReviewService.GetProductReviewsAsync(ProductId);
+
             }
         }
         finally
@@ -315,4 +434,36 @@
         NutriScore.E => "bg-danger",
         _ => "bg-secondary"
     };
+
+    private async Task SubmitReviewAsync()
+    {
+        if (_product == null) return;
+        _isSubmittingReview = true;
+        try
+        {
+            _newReview.ProductId = _product.Id;
+            var created = await ClientReviewService.SubmitReviewAsync(_newReview);
+            if (created != null)
+            {
+                ToastService.ShowSuccess("Thank you! Your review has been published.");
+                _reviewsSummary = await ClientReviewService.GetProductReviewsAsync(_product.Id);
+            }
+            else ToastService.ShowError("Unable to submit review.");
+        }
+        finally { _isSubmittingReview = false; }
+    }
+
+    private async Task DeleteReviewAsync(ProductReviewDto rev)
+    {
+        if (_product == null) return;
+        if (await ClientReviewService.DeleteReviewAsync(rev.Id))
+        {
+            ToastService.ShowInfo("Review deleted.");
+            _reviewsSummary = await ClientReviewService.GetProductReviewsAsync(_product.Id);
+        }
+    }
+
+    private static string RenderStars(int rating)
+        => new string('★', Math.Clamp(rating, 0, 5)) + new string('☆', Math.Clamp(5 - rating, 0, 5));
+
 }

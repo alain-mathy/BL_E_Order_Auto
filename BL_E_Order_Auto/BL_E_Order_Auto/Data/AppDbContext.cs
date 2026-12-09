@@ -23,8 +23,8 @@ namespace BL_E_Order_Auto.Data
         public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
         public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
         public DbSet<PromoCode> PromoCodes => Set<PromoCode>();
-
         public DbSet<DeliveryTier> DeliveryTiers => Set<DeliveryTier>();
+        public DbSet<ProductReview> ProductReviews => Set<ProductReview>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {

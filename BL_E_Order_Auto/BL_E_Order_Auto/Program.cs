@@ -53,6 +53,7 @@ builder.Services.AddScoped<IDashboardService, ServerDashboardService>();
 builder.Services.AddScoped<IAISearchService, ServerGeminiIASearchService>();
 builder.Services.AddScoped<IPromoCodeService, ServerPromoCodeService>();
 builder.Services.AddScoped<IDeliveryService, ServerDeliveryService>();
+builder.Services.AddScoped<IReviewService, ServerReviewService>();
 
 builder.Services.AddScoped<ToastService>();
 
