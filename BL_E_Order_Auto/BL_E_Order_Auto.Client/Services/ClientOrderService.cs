@@ -105,5 +105,30 @@ namespace BL_E_Order_Auto.Client.Services
             return response.IsSuccessStatusCode;
         }
 
+        public async Task<byte[]?> GeneratePickingListPdfAsync(int orderId)
+        {
+            var response = await _httpClient.GetAsync($"api/orders/{orderId}/picking-list");
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadAsByteArrayAsync()
+                : null;
+        }
+
+        public async Task<byte[]?> GenerateDailyPickingListPdfAsync(DateTime date)
+        {
+            var response = await _httpClient.GetAsync($"api/orders/daily-picking-list?date={date:yyyy-MM-dd}");
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadAsByteArrayAsync()
+                : null;
+        }
+
+        public async Task<int> MarkDayAsPreparingAsync(DateTime date)
+        {
+            var response = await _httpClient.PostAsync($"api/orders/mark-day-preparing?date={date:yyyy-MM-dd}", null);
+            if (!response.IsSuccessStatusCode)
+                return 0;
+
+            return await response.Content.ReadFromJsonAsync<int>();
+        }
+
     }
 }

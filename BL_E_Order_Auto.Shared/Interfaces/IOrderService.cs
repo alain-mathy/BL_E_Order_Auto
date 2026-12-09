@@ -20,6 +20,10 @@ namespace BL_E_Order_Auto.Shared.Interfaces
         Task<bool> SendOrderReceiptByEmailAsync(int orderId);
         Task<ReorderResultDto> ReorderAsync(int orderId);
         Task<bool> CancelMyOrderAsync(int orderId);
+        Task<byte[]?> GeneratePickingListPdfAsync(int orderId);
+        Task<byte[]?> GenerateDailyPickingListPdfAsync(DateTime date);
+        Task<int> MarkDayAsPreparingAsync(DateTime date);
+
 
     }
 }

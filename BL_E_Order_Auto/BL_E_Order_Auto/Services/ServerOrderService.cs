@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using Stripe;
+using System.IO.Compression;
 using System.Security.Claims;
 
 namespace BL_E_Order_Auto.Services
@@ -872,6 +873,337 @@ namespace BL_E_Order_Auto.Services
                 await transaction.RollbackAsync();
                 throw;
             }
+        }
+
+        public async Task<byte[]?> GeneratePickingListPdfAsync(int orderId)
+        {
+            var (_, isAdmin) = GetCurrentUser();
+            if (!isAdmin)
+                return null;
+
+            var order = await _context.Orders
+                .AsNoTracking()
+                .Include(o => o.User)
+                .Include(o => o.Items)
+                    .ThenInclude(i => i.Product)
+                        .ThenInclude(p => p.Category)
+                .FirstOrDefaultAsync(o => o.Id == orderId);
+
+            if (order == null)
+                return null;
+
+            var sortedItems = order.Items
+                .Select(i => new
+                {
+                    Aisle = i.Product?.Category?.Name ?? "Uncategorized",
+                    i.ProductName,
+                    i.FormatLabel,
+                    i.Quantity
+                })
+                .OrderBy(x => x.Aisle)
+                .ThenBy(x => x.ProductName)
+                .ToList();
+
+            string customerName = order.User != null ? $"{order.User.FirstName} {order.User.LastName}" : "Customer";
+
+            var document = Document.Create(container =>
+            {
+                container.Page(page =>
+                {
+                    page.Size(PageSizes.A4);
+                    page.Margin(35);
+                    page.PageColor(Colors.White);
+                    page.DefaultTextStyle(x => x.FontSize(10));
+
+                    // Header
+                    page.Header().Row(row =>
+                    {
+                        row.RelativeItem().Column(col =>
+                        {
+                            col.Item().Text("COLLECT & GO • STORE PICKING LIST").FontSize(18).SemiBold().FontColor(Colors.Blue.Darken2);
+                            col.Item().Text("Warehouse & Aisle Preparation Sheet").FontSize(10).FontColor(Colors.Grey.Darken1);
+                        });
+
+                        row.ConstantItem(190).AlignRight().Column(col =>
+                        {
+                            col.Item().Text($"Order #{order.OrderNumber}").FontSize(13).SemiBold();
+                            col.Item().Text($"Status: {order.Status}").FontSize(9).SemiBold();
+                            col.Item().Text($"Total Items: {sortedItems.Sum(x => x.Quantity)}").FontSize(9).FontColor(Colors.Grey.Darken1);
+                        });
+                    });
+
+                    // Content
+                    page.Content().PaddingVertical(18).Column(col =>
+                    {
+                        // Pickup / Delivery Box
+                        col.Item().Background(Colors.Grey.Lighten4).Padding(10).Row(row =>
+                        {
+                            row.RelativeItem().Column(c =>
+                            {
+                                c.Item().Text("CUSTOMER").FontSize(8).SemiBold().FontColor(Colors.Grey.Darken2);
+                                c.Item().Text(customerName).SemiBold();
+                                if (!string.IsNullOrWhiteSpace(order.CustomerNotes))
+                                {
+                                    c.Item().PaddingTop(3).Text($"Note: {order.CustomerNotes}").Italic().FontSize(9).FontColor(Colors.Red.Darken2);
+                                }
+                            });
+
+                            row.RelativeItem().Column(c =>
+                            {
+                                c.Item().Text(order.IsHomeDelivery ? "HOME DELIVERY" : "PICKUP POINT & SLOT")
+                                    .FontSize(8).SemiBold().FontColor(Colors.Grey.Darken2);
+                                c.Item().Text(order.IsHomeDelivery ? (order.DeliveryAddress ?? "-") : order.PickupStoreName).SemiBold();
+                                c.Item().Text($"{order.PickupDate:dddd, MMM dd, yyyy} | {order.PickupTimeRange}").FontSize(9);
+                            });
+                        });
+
+                        // Picking Table Grouped/Sorted by Aisle
+                        col.Item().PaddingTop(18).Table(table =>
+                        {
+                            table.ColumnsDefinition(columns =>
+                            {
+                                columns.ConstantColumn(35);  // Checkbox
+                                columns.RelativeColumn(2.2f); // Aisle / Category
+                                columns.RelativeColumn(4);    // Product
+                                columns.RelativeColumn(2);    // Format
+                                columns.ConstantColumn(45);   // Qty
+                            });
+
+                            table.Header(header =>
+                            {
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignCenter().Text("Pick").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Aisle / Category").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Product").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Format").SemiBold();
+                                header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignCenter().Text("Qty").SemiBold();
+                            });
+
+                            foreach (var item in sortedItems)
+                            {
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).AlignCenter().Text("[   ]").SemiBold();
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).Text(item.Aisle).SemiBold().FontColor(Colors.Blue.Darken2);
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).Text(item.ProductName).SemiBold();
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).Text(item.FormatLabel).FontColor(Colors.Grey.Darken1);
+                                table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).AlignCenter().Text(item.Quantity.ToString()).FontSize(11).SemiBold();
+                            }
+                        });
+
+                        // Picker Signature Area
+                        col.Item().PaddingTop(25).Row(row =>
+                        {
+                            row.RelativeItem().Text("Prepared by (Picker Initials): _______________________").FontSize(9);
+                            row.RelativeItem().AlignRight().Text("Crate / Bag Count: _________").FontSize(9);
+                        });
+                    });
+
+                    // Footer
+                    page.Footer().AlignCenter().Text(x =>
+                    {
+                        x.Span($"Collect & Go Internal Picking Sheet • Printed {DateTime.Now:MMM dd, yyyy HH:mm} • Page ");
+                        x.CurrentPageNumber();
+                        x.Span(" / ");
+                        x.TotalPages();
+                    });
+                });
+            });
+
+            return document.GeneratePdf();
+        }
+
+        public async Task<byte[]?> GenerateDailyPickingListPdfAsync(DateTime date)
+        {
+            var (_, isAdmin) = GetCurrentUser();
+            if (!isAdmin)
+                return null;
+
+            var startOfDay = date.Date;
+            var endOfDay = startOfDay.AddDays(1);
+
+            var orders = await _context.Orders
+                .Include(o => o.Items)
+                    .ThenInclude(i => i.Product)
+                        .ThenInclude(p => p.Category)
+                .Where(o => o.PickupDate >= startOfDay
+                            && o.PickupDate < endOfDay
+                            && o.IsPaid
+                            && o.Status != OrderStatus.Cancelled)
+                .OrderBy(o => o.PickupTimeRange)
+                .ToListAsync();
+
+            if (!orders.Any())
+                return null;
+
+            // Automatically transition all Pending orders of the day to Preparing
+            bool hasStatusChanges = false;
+            foreach (var order in orders.Where(o => o.Status == OrderStatus.Pending))
+            {
+                order.Status = OrderStatus.Preparing;
+                hasStatusChanges = true;
+            }
+
+            if (hasStatusChanges)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            // Group orders by PickupStoreName (each store + "Home Delivery" gets its own PDF)
+            var ordersByStore = orders
+                .GroupBy(o => string.IsNullOrWhiteSpace(o.PickupStoreName) ? "Store" : o.PickupStoreName.Trim())
+                .ToList();
+
+            using var zipStream = new MemoryStream();
+            using (var archive = new ZipArchive(zipStream, ZipArchiveMode.Create, leaveOpen: true))
+            {
+                foreach (var storeGroup in ordersByStore)
+                {
+                    string storeName = storeGroup.Key;
+                    var storeOrders = storeGroup.ToList();
+
+                    var consolidatedItems = storeOrders
+                        .SelectMany(o => o.Items.Select(i => new
+                        {
+                            o.OrderNumber,
+                            Aisle = i.Product?.Category?.Name ?? "Uncategorized",
+                            i.ProductId,
+                            i.ProductName,
+                            i.FormatLabel,
+                            i.Quantity
+                        }))
+                        .GroupBy(x => new { x.Aisle, x.ProductId, x.ProductName, x.FormatLabel })
+                        .Select(g => new
+                        {
+                            g.Key.Aisle,
+                            g.Key.ProductName,
+                            g.Key.FormatLabel,
+                            TotalQuantity = g.Sum(x => x.Quantity),
+                            OrderBreakdown = string.Join(", ", g.Select(x => $"{x.OrderNumber} (x{x.Quantity})"))
+                        })
+                        .OrderBy(x => x.Aisle)
+                        .ThenBy(x => x.ProductName)
+                        .ToList();
+
+                    byte[] storePdfBytes = Document.Create(container =>
+                    {
+                        container.Page(page =>
+                        {
+                            page.Size(PageSizes.A4);
+                            page.Margin(35);
+                            page.PageColor(Colors.White);
+                            page.DefaultTextStyle(x => x.FontSize(10));
+
+                            page.Header().Row(row =>
+                            {
+                                row.RelativeItem().Column(col =>
+                                {
+                                    col.Item().Text("COLLECT & GO • STORE PICKING LIST")
+                                        .FontSize(16).SemiBold().FontColor(Colors.Blue.Darken2);
+                                    col.Item().Text(storeName)
+                                        .FontSize(11).SemiBold().FontColor(Colors.Black);
+                                    col.Item().Text($"Preparation Date: {startOfDay:dddd, MMM dd, yyyy}")
+                                        .FontSize(10).FontColor(Colors.Grey.Darken2);
+                                });
+
+                                row.ConstantItem(170).AlignRight().Column(col =>
+                                {
+                                    col.Item().Text($"Store Orders: {storeOrders.Count}").FontSize(11).SemiBold();
+                                    col.Item().Text($"Total Units/Packs: {consolidatedItems.Sum(x => x.TotalQuantity)}")
+                                        .FontSize(9).FontColor(Colors.Grey.Darken1);
+                                });
+                            });
+
+                            page.Content().PaddingVertical(16).Column(col =>
+                            {
+                                col.Item().Background(Colors.Grey.Lighten4).Padding(10).Column(c =>
+                                {
+                                    c.Item().Text("ORDERS INCLUDED FOR THIS LOCATION").FontSize(8).SemiBold().FontColor(Colors.Grey.Darken2);
+                                    c.Item().PaddingTop(2).Text(string.Join("  •  ", storeOrders.Select(o => $"{o.OrderNumber} ({o.PickupTimeRange})")))
+                                        .FontSize(9);
+                                });
+
+                                col.Item().PaddingTop(16).Table(table =>
+                                {
+                                    table.ColumnsDefinition(columns =>
+                                    {
+                                        columns.ConstantColumn(35);
+                                        columns.RelativeColumn(2);
+                                        columns.RelativeColumn(3.5f);
+                                        columns.RelativeColumn(1.8f);
+                                        columns.ConstantColumn(45);
+                                    });
+
+                                    table.Header(header =>
+                                    {
+                                        header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignCenter().Text("Pick").SemiBold();
+                                        header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Aisle").SemiBold();
+                                        header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Product & Order Split").SemiBold();
+                                        header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).Text("Format").SemiBold();
+                                        header.Cell().BorderBottom(1).BorderColor(Colors.Grey.Medium).PaddingBottom(5).AlignCenter().Text("Total").SemiBold();
+                                    });
+
+                                    foreach (var item in consolidatedItems)
+                                    {
+                                        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).AlignCenter().Text("[   ]").SemiBold();
+                                        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).Text(item.Aisle).SemiBold().FontColor(Colors.Blue.Darken2);
+                                        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).Column(pCol =>
+                                        {
+                                            pCol.Item().Text(item.ProductName).SemiBold();
+                                            pCol.Item().Text(item.OrderBreakdown).FontSize(8).FontColor(Colors.Grey.Darken1);
+                                        });
+                                        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).Text(item.FormatLabel).FontColor(Colors.Grey.Darken1);
+                                        table.Cell().BorderBottom(0.5f).BorderColor(Colors.Grey.Lighten2).PaddingVertical(7).AlignCenter().Text(item.TotalQuantity.ToString()).FontSize(11).SemiBold();
+                                    }
+                                });
+                            });
+
+                            page.Footer().AlignCenter().Text(x =>
+                            {
+                                x.Span($"{storeName} • Printed {DateTime.Now:MMM dd, yyyy HH:mm} • Page ");
+                                x.CurrentPageNumber();
+                                x.Span(" / ");
+                                x.TotalPages();
+                            });
+                        });
+                    }).GeneratePdf();
+
+                    // Sanitize store name for valid PDF filename inside the ZIP
+                    string safeStoreName = string.Concat(storeName.Take(35).Select(c => char.IsLetterOrDigit(c) ? c : '_')).Trim('_');
+                    var zipEntry = archive.CreateEntry($"PickingList_{safeStoreName}_{startOfDay:yyyy-MM-dd}.pdf", CompressionLevel.Fastest);
+
+                    await using var entryStream = zipEntry.Open();
+                    await entryStream.WriteAsync(storePdfBytes);
+                }
+            }
+
+            return zipStream.ToArray();
+        }
+
+
+        public async Task<int> MarkDayAsPreparingAsync(DateTime date)
+        {
+            var (_, isAdmin) = GetCurrentUser();
+            if (!isAdmin)
+                return 0;
+
+            var startOfDay = date.Date;
+            var endOfDay = startOfDay.AddDays(1);
+
+            var pendingOrders = await _context.Orders
+                .Where(o => o.PickupDate >= startOfDay
+                            && o.PickupDate < endOfDay
+                            && o.IsPaid
+                            && o.Status == OrderStatus.Pending)
+                .ToListAsync();
+
+            if (!pendingOrders.Any())
+                return 0;
+
+            foreach (var order in pendingOrders)
+            {
+                order.Status = OrderStatus.Preparing;
+            }
+
+            await _context.SaveChangesAsync();
+            return pendingOrders.Count;
         }
 
         private static OrderDto MapToDto(Order order)

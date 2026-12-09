@@ -124,6 +124,36 @@ namespace BL_E_Order_Auto.Controllers
                 : BadRequest("This order cannot be cancelled because preparation has already started.");
         }
 
+        [HttpGet("{id:int}/picking-list")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> DownloadPickingListPdf(int id)
+        {
+            var pdfBytes = await _orderService.GeneratePickingListPdfAsync(id);
+            if (pdfBytes == null)
+                return NotFound();
+
+            return File(pdfBytes, "application/pdf", $"PickingList_Order_{id}.pdf");
+        }
+
+        [HttpGet("daily-picking-list")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> DownloadDailyPickingListPdf([FromQuery] DateTime date)
+        {
+            var pdfBytes = await _orderService.GenerateDailyPickingListPdfAsync(date);
+            if (pdfBytes == null)
+                return NotFound("No pending or preparing orders found for this date.");
+
+            return File(pdfBytes, "application/zip", $"DailyPickingLists_{date:yyyy-MM-dd}.zip");
+
+        }
+
+        [HttpPost("mark-day-preparing")]
+        [Authorize(Roles = "Admin")]
+        public async Task<ActionResult<int>> MarkDayAsPreparing([FromQuery] DateTime date)
+        {
+            int updatedCount = await _orderService.MarkDayAsPreparingAsync(date);
+            return Ok(updatedCount);
+        }
 
     }
 }
