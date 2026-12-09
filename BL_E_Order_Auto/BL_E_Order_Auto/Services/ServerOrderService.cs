@@ -1257,6 +1257,76 @@ namespace BL_E_Order_Auto.Services
             return pendingOrders.Count;
         }
 
+        public async Task<byte[]?> ExportAccountingCsvAsync(DateTime fromDate, DateTime toDate)
+        {
+            var (_, isAdmin) = GetCurrentUser();
+            if (!isAdmin)
+                return null;
+
+            var start = fromDate.Date;
+            var end = toDate.Date.AddDays(1);
+
+            var orders = await _context.Orders
+                .AsNoTracking()
+                .Include(o => o.User)
+                .Where(o => o.IsPaid
+                            && o.Status != OrderStatus.Cancelled
+                            && o.CreatedAt >= start
+                            && o.CreatedAt < end)
+                .OrderBy(o => o.CreatedAt)
+                .ToListAsync();
+
+            var sb = new System.Text.StringBuilder();
+
+            // CSV Header (semicolon-separated for direct Excel compatibility in Belgium/Europe)
+            sb.AppendLine("OrderNumber;OrderDate;CustomerName;CustomerEmail;FulfillmentType;StoreOrAddress;Status;PromoCode;DiscountAmount;DeliveryFee;SubTotalExclVat;TotalVat;GrandTotalInclVat");
+
+            foreach (var o in orders)
+            {
+                string customerName = o.User != null ? $"{o.User.FirstName} {o.User.LastName}" : "Unknown";
+                string customerEmail = o.User?.Email ?? "";
+                string fulfillmentType = o.IsHomeDelivery ? "Home Delivery" : "Store Pickup";
+                string location = o.IsHomeDelivery ? (o.DeliveryAddress ?? "") : o.PickupStoreName;
+
+                // Escape semicolons or quotes inside text fields
+                string safeName = $"\"{customerName.Replace("\"", "\"\"")}\"";
+                string safeLocation = $"\"{location.Replace("\"", "\"\"")}\"";
+
+                sb.AppendLine(string.Join(";",
+                    o.OrderNumber,
+                    o.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                    safeName,
+                    customerEmail,
+                    fulfillmentType,
+                    safeLocation,
+                    o.Status.ToString(),
+                    o.AppliedPromoCode ?? "",
+                    o.DiscountAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    o.DeliveryFee.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    o.SubTotalExclVat.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    o.TotalVat.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                    o.GrandTotalInclVat.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                ));
+            }
+
+            // Add summary totals row at the bottom
+            sb.AppendLine();
+            sb.AppendLine(string.Join(";",
+                "TOTAL",
+                $"{orders.Count} paid order(s)",
+                "", "", "", "", "", "",
+                orders.Sum(o => o.DiscountAmount).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                orders.Sum(o => o.DeliveryFee).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                orders.Sum(o => o.SubTotalExclVat).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                orders.Sum(o => o.TotalVat).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                orders.Sum(o => o.GrandTotalInclVat).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+            ));
+
+            // UTF-8 with BOM so Excel displays accents (€, é, è) cleanly
+            var utf8WithBom = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+            return utf8WithBom.GetBytes(sb.ToString());
+        }
+
         private static OrderDto MapToDto(Order order)
         {
             return new OrderDto

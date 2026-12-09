@@ -155,5 +155,16 @@ namespace BL_E_Order_Auto.Controllers
             return Ok(updatedCount);
         }
 
+        [HttpGet("accounting-export")]
+        [Authorize(Roles = "Admin")]
+        public async Task<IActionResult> ExportAccountingCsv([FromQuery] DateTime from, [FromQuery] DateTime to)
+        {
+            var csvBytes = await _orderService.ExportAccountingCsvAsync(from, to);
+            if (csvBytes == null)
+                return Unauthorized();
+
+            return File(csvBytes, "text/csv; charset=utf-8", $"Accounting_Export_{from:yyyy-MM-dd}_to_{to:yyyy-MM-dd}.csv");
+        }
+
     }
 }

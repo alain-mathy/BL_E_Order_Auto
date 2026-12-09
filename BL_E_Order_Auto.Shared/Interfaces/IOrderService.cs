@@ -23,7 +23,7 @@ namespace BL_E_Order_Auto.Shared.Interfaces
         Task<byte[]?> GeneratePickingListPdfAsync(int orderId);
         Task<byte[]?> GenerateDailyPickingListPdfAsync(DateTime date);
         Task<int> MarkDayAsPreparingAsync(DateTime date);
-
+        Task<byte[]?> ExportAccountingCsvAsync(DateTime fromDate, DateTime toDate);
 
     }
 }

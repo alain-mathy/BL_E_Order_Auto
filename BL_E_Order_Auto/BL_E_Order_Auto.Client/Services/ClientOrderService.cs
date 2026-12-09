@@ -130,5 +130,13 @@ namespace BL_E_Order_Auto.Client.Services
             return await response.Content.ReadFromJsonAsync<int>();
         }
 
+        public async Task<byte[]?> ExportAccountingCsvAsync(DateTime fromDate, DateTime toDate)
+        {
+            var response = await _httpClient.GetAsync($"api/orders/accounting-export?from={fromDate:yyyy-MM-dd}&to={toDate:yyyy-MM-dd}");
+            return response.IsSuccessStatusCode
+                ? await response.Content.ReadAsByteArrayAsync()
+                : null;
+        }
+
     }
 }
