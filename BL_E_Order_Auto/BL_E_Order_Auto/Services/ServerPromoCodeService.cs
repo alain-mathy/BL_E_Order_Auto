@@ -122,7 +122,11 @@ namespace BL_E_Order_Auto.Services
             var now = DateTime.UtcNow;
             if (now < promo.ValidFrom || now > promo.ValidUntil)
             {
-                return new PromoCodeValidationResultDto { IsValid = false, Message = "This promo code has expired." };
+                return new PromoCodeValidationResultDto
+                {
+                    IsValid = false,
+                    Message = $"This promo code expired on {promo.ValidUntil.ToLocalTime():MMM dd, yyyy}."
+                };
             }
 
             if (promo.MaxUses.HasValue && promo.CurrentUses >= promo.MaxUses.Value)

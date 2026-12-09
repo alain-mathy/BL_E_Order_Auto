@@ -717,6 +717,9 @@ namespace BL_E_Order_Auto.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<int?>("LastBirthdayEmailYear")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("LastLogin")
                         .HasColumnType("datetime2");
 

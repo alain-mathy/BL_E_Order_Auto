@@ -43,6 +43,11 @@ namespace BL_E_Order_Auto.Entities
         public DateOnly? DateOfBirth { get; set; }
 
         /// <summary>
+        /// Gets or sets the year of the last birthday email.
+        /// </summary>
+        public int? LastBirthdayEmailYear { get; set; }
+
+        /// <summary>
         /// Gets or sets the street address.
         /// </summary>
         public string? Street { get; set; }

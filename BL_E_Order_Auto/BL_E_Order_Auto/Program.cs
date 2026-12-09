@@ -54,6 +54,7 @@ builder.Services.AddScoped<IAISearchService, ServerGeminiIASearchService>();
 builder.Services.AddScoped<IPromoCodeService, ServerPromoCodeService>();
 builder.Services.AddScoped<IDeliveryService, ServerDeliveryService>();
 builder.Services.AddScoped<IReviewService, ServerReviewService>();
+builder.Services.AddHostedService<BirthdayPromoBackgroundService>();
 
 builder.Services.AddScoped<ToastService>();
 

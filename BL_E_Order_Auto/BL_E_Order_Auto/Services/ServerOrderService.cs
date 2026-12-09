@@ -178,19 +178,28 @@ namespace BL_E_Order_Auto.Services
                     var promo = await _context.PromoCodes
                         .FirstOrDefaultAsync(pc => pc.Code == normalizedCode && pc.IsActive);
 
-                    if (promo != null
-                        && now >= promo.ValidFrom
-                        && now <= promo.ValidUntil
-                        && (!promo.MaxUses.HasValue || promo.CurrentUses < promo.MaxUses.Value)
-                        && totalInclVat >= promo.MinimumOrderAmount)
+                    if (promo == null
+                        || now < promo.ValidFrom
+                        || now > promo.ValidUntil
+                        || (promo.MaxUses.HasValue && promo.CurrentUses >= promo.MaxUses.Value)
+                        || totalInclVat < promo.MinimumOrderAmount)
                     {
-                        discountAmount = promo.DiscountPercentage > 0
-                            ? Math.Round(totalInclVat * (promo.DiscountPercentage / 100m), 2, MidpointRounding.AwayFromZero)
-                            : promo.FixedDiscountAmount;
+                        // Reject order if the submitted promo code is expired, used up, or invalid
+                        return null;
+                    }
 
-                        discountAmount = Math.Min(discountAmount, totalInclVat);
-                        appliedPromoCode = promo.Code;
-                        promo.CurrentUses += 1;
+                    discountAmount = promo.DiscountPercentage > 0
+                        ? Math.Round(totalInclVat * (promo.DiscountPercentage / 100m), 2, MidpointRounding.AwayFromZero)
+                        : promo.FixedDiscountAmount;
+
+                    discountAmount = Math.Min(discountAmount, totalInclVat);
+                    appliedPromoCode = promo.Code;
+                    promo.CurrentUses += 1;
+
+                    // Automatically deactivate single-use codes once redeemed
+                    if (promo.MaxUses.HasValue && promo.CurrentUses >= promo.MaxUses.Value)
+                    {
+                        promo.IsActive = false;
                     }
                 }
 
@@ -287,38 +296,80 @@ namespace BL_E_Order_Auto.Services
             return MapToDto(order);
         }
 
-        public async Task<bool> UpdateOrderStatusAsync(int id, OrderStatus newStatus)
+        public async Task<bool> UpdateOrderStatusAsync(int orderId, OrderStatus newStatus)
         {
-            var order = await _context.Orders
-                .Include(o => o.Items)
-                    .ThenInclude(i => i.Product)
-                .FirstOrDefaultAsync(o => o.Id == id);
-
-            if (order == null || order.Status == newStatus)
+            var (_, isAdmin) = GetCurrentUser();
+            if (!isAdmin)
                 return false;
 
-            // Restock items if the order is being cancelled from an active status
-            if (newStatus == OrderStatus.Cancelled && order.Status != OrderStatus.Cancelled)
-            {
-                foreach (var item in order.Items)
-                {
-                    if (item.Product == null) continue;
+            var order = await _context.Orders
+                .Include(o => o.User)
+                .FirstOrDefaultAsync(o => o.Id == orderId);
 
-                    if (item.IsPack)
-                    {
-                        item.Product.PackStockQuantity = (item.Product.PackStockQuantity ?? 0) + item.Quantity;
-                    }
-                    else
-                    {
-                        item.Product.StockQuantity += item.Quantity;
-                    }
-                }
-            }
+            if (order == null)
+                return false;
+
+            var previousStatus = order.Status;
+            if (previousStatus == newStatus)
+                return true;
 
             order.Status = newStatus;
             await _context.SaveChangesAsync();
+
+            // Send automatic email notification when order is ReadyForPickup
+            if (newStatus == OrderStatus.ReadyForPickup
+                && order.User != null
+                && !string.IsNullOrWhiteSpace(order.User.Email))
+            {
+                try
+                {
+                    string subject = order.IsHomeDelivery
+                        ? $"Collect & Go - Your Order {order.OrderNumber} is Out for Delivery!"
+                        : $"Collect & Go - Your Order {order.OrderNumber} is Ready for Pickup!";
+
+                    string locationTitle = order.IsHomeDelivery ? "Delivery Address" : "Collection Point";
+                    string locationValue = order.IsHomeDelivery
+                        ? (order.DeliveryAddress ?? "-")
+                        : order.PickupStoreName;
+
+                    string mainMessage = order.IsHomeDelivery
+                        ? $"Great news! Your order <strong>{order.OrderNumber}</strong> has been prepared and is on its way to your address."
+                        : $"Great news! Your order <strong>{order.OrderNumber}</strong> has been packed by our store team and is now ready for pickup.";
+
+                    string htmlBody = $@"
+                <div style='font-family: Arial, sans-serif; color: #333; max-width: 580px; margin: 0 auto; border: 1px solid #e9ecef; border-radius: 8px; overflow: hidden;'>
+                    <div style='background-color: #198754; color: #ffffff; padding: 22px; text-align: center;'>
+                        <h2 style='margin: 0;'>{(order.IsHomeDelivery ? "Your Order is On Its Way!" : "Your Order is Ready for Pickup!")}</h2>
+                    </div>
+                    <div style='padding: 24px;'>
+                        <p>Hello <strong>{order.User.FirstName}</strong>,</p>
+                        <p>{mainMessage}</p>
+                        <div style='background-color: #f8f9fa; border-left: 4px solid #198754; padding: 14px; margin: 18px 0;'>
+                            <p style='margin: 0 0 6px;'><strong>Order Number:</strong> {order.OrderNumber}</p>
+                            <p style='margin: 0 0 6px;'><strong>{locationTitle}:</strong> {locationValue}</p>
+                            <p style='margin: 0;'><strong>Date &amp; Slot:</strong> {order.PickupDate:dddd, MMM dd, yyyy} ({order.PickupTimeRange})</p>
+                        </div>
+                        <p style='font-size: 13px; color: #6c757d;'>
+                            Please bring your order number when collecting your groceries. Thank you for shopping with <strong>Collect &amp; Go</strong>!
+                        </p>
+                    </div>
+                </div>";
+
+                    await _emailService.SendEmailWithAttachmentAsync(
+                        order.User.Email,
+                        $"{order.User.FirstName} {order.User.LastName}",
+                        subject,
+                        htmlBody);
+                }
+                catch
+                {
+                    // Best-effort email: do not fail status update if SMTP temporarily fails
+                }
+            }
+
             return true;
         }
+
 
         public async Task<StripeCheckoutSessionResponseDto?> CreateStripeCheckoutSessionAsync(CreateOrderDto dto)
         {
