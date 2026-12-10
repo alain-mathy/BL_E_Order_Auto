@@ -6,6 +6,7 @@ using BL_E_Order_Auto.Security;
 using BL_E_Order_Auto.Services;
 using BL_E_Order_Auto.Shared.Interfaces;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
@@ -16,7 +17,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
-    .AddInteractiveServerComponents()
+    .AddInteractiveServerComponents(options =>
+    {
+        options.DetailedErrors = true;
+    })
     .AddCircuitOptions(options => options.DetailedErrors = true)
     .AddInteractiveWebAssemblyComponents()
     .AddAuthenticationStateSerialization(options =>
@@ -29,7 +33,8 @@ builder.Services.AddCascadingAuthenticationState();
 
 // Database Context Configuration (SQL Server)
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")),
+    ServiceLifetime.Transient);
 
 // Custom Security Services Dependency Injection
 builder.Services.AddSingleton<IPasswordHasher, PasswordHasher>();
@@ -57,6 +62,12 @@ builder.Services.AddScoped<IReviewService, ServerReviewService>();
 builder.Services.AddHostedService<BirthdayPromoBackgroundService>();
 
 builder.Services.AddScoped<ToastService>();
+
+builder.Services.AddScoped(sp =>
+{
+    var nav = sp.GetRequiredService<NavigationManager>();
+    return new HttpClient { BaseAddress = new Uri(nav.BaseUri) };
+});
 
 // Replace or enrich the baseline Blazor authentication registration:
 builder.Services.AddScoped<AuthenticationStateProvider, PersistingServerAuthenticationStateProvider>();
@@ -106,6 +117,9 @@ builder.Services.AddHttpClient();
 // OpenAPI Generation (Required for Scalar in .NET 9+)
 builder.Services.AddOpenApi();
 
+builder.Logging.AddConsole();
+builder.Logging.SetMinimumLevel(LogLevel.Information);
+
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -146,3 +160,4 @@ app.MapRazorComponents<App>()
     .AddAdditionalAssemblies(typeof(BL_E_Order_Auto.Client._Imports).Assembly);
 
 app.Run();
+

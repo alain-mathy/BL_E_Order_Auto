@@ -146,7 +146,7 @@ namespace BL_E_Order_Auto.Controllers
             return File(pdfBytes, "application/zip", $"DailyPickingLists_{date:yyyy-MM-dd}.zip");
 
         }
-
+         
         [HttpPost("mark-day-preparing")]
         [Authorize(Roles = "Admin")]
         public async Task<ActionResult<int>> MarkDayAsPreparing([FromQuery] DateTime date)
